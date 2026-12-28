@@ -1,0 +1,233 @@
+package ivorius.psychedelicraft.releasetest;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
+
+import ivorius.psychedelicraft.fluid.FluidVolumes;
+import ivorius.psychedelicraft.fluid.SimpleFluid;
+import ivorius.psychedelicraft.fluid.container.Resovoir;
+import ivorius.psychedelicraft.item.PSItems;
+import ivorius.psychedelicraft.item.component.ItemFluids;
+import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext;
+import net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage;
+import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant;
+import net.fabricmc.fabric.api.transfer.v1.transaction.Transaction;
+import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.fluid.Fluids;
+import net.minecraft.inventory.CraftingInventory;
+import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
+import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.nbt.NbtList;
+import net.minecraft.recipe.CraftingRecipe;
+import net.minecraft.recipe.RecipeType;
+import net.minecraft.registry.Registries;
+import net.minecraft.screen.ScreenHandler;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
+
+public final class ReleaseTests implements ModInitializer {
+	private static final String NAMESPACE = "psychedelicraft";
+	private static final Identifier MECHANICAL_CRAFTER = new Identifier("create", "mechanical_crafter");
+
+	@Override
+	public void onInitialize() {
+		ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+			try {
+				ServerWorld world = server.getOverworld();
+				boolean baseline = flag("baseline");
+				boolean withCreate = flag("create");
+				require(Registries.BLOCK.containsId(MECHANICAL_CRAFTER) == withCreate, "Create runtime profile mismatch");
+				nativeCrafting(world);
+				if (!baseline) {
+					fabricTransfer();
+				}
+				if (withCreate) {
+					mechanicalCrafting(world, baseline);
+				}
+				writeSnapshot(world);
+				System.out.println("Psychedelicraft release checks passed");
+			} catch (IOException | ReflectiveOperationException failure) {
+				throw new IllegalStateException("Psychedelicraft release checks failed", failure);
+			} finally {
+				server.stop(false);
+			}
+		});
+	}
+
+	private static void nativeCrafting(ServerWorld world) {
+		var emptySyringe = grid(1, 2, new ItemStack(Items.IRON_INGOT), new ItemStack(Items.GLASS));
+		ItemStack syringe = recipe(world, "syringe", emptySyringe).craft(emptySyringe, world.getRegistryManager());
+		require(syringe.isOf(PSItems.SYRINGE) && ItemFluids.of(syringe).isEmpty(), "Empty syringe recipe changed");
+
+		ItemFluids water = SimpleFluid.of(Fluids.WATER).getDefaultStack(FluidVolumes.GLASS_BOTTLE);
+		ItemStack waterSource = ItemFluids.set(new ItemStack(PSItems.BOTTLE), water);
+		var pourWater = grid(2, 2, waterSource, syringe);
+		CraftingRecipe pour = recipe(world, "pour_drink", pourWater);
+		ItemStack filledSyringe = pour.craft(pourWater, world.getRegistryManager());
+		require(filledSyringe.isOf(PSItems.SYRINGE) && ItemFluids.of(filledSyringe).equals(water.ofAmount(810)), "Pouring did not fill the water syringe");
+		var remainder = pour.getRemainder(pourWater);
+		require(remainder.get(0).isOf(PSItems.BOTTLE) && ItemFluids.of(remainder.get(0)).equals(water.ofAmount(water.amount() - 810))
+				&& remainder.get(1).isEmpty() && ItemFluids.of(waterSource).equals(water), "Water syringe did not preserve the source remainder");
+
+		ItemFluids lava = SimpleFluid.of(Fluids.LAVA).getDefaultStack(FluidVolumes.GLASS_BOTTLE);
+		var pourLava = grid(2, 2, ItemFluids.set(new ItemStack(PSItems.BOTTLE), lava), new ItemStack(Items.GLASS_BOTTLE));
+		ItemStack lavaBottle = recipe(world, "pour_drink", pourLava).craft(pourLava, world.getRegistryManager());
+		require(lavaBottle.isOf(PSItems.FILLED_GLASS_BOTTLE) && ItemFluids.of(lavaBottle).equals(lava), "Pouring did not produce the lava bottle variant");
+		var obsidian = grid(2, 2, new ItemStack(Items.WATER_BUCKET), lavaBottle);
+		require(recipe(world, "obsidian_bottle", obsidian).craft(obsidian, world.getRegistryManager()).isOf(PSItems.OBSIDIAN_BOTTLE),
+				"Lava bottle did not make an obsidian bottle");
+	}
+
+	private static void fabricTransfer() {
+		FluidVariant water = FluidVariant.of(Fluids.WATER);
+		List<Integer> changes = new ArrayList<>();
+		Resovoir reservoir = new Resovoir(100, (tank, delta) -> changes.add(delta));
+		try (Transaction outer = Transaction.openOuter()) {
+			require(reservoir.insert(water, Long.MAX_VALUE, outer) == 100 && reservoir.getContents().amount() == 100,
+					"Reservoir did not clamp or expose tentative fill");
+			require(reservoir.insert(water, 1, outer) == 0 && changes.isEmpty(), "Full reservoir accepted fluid or notified early");
+			outer.commit();
+		}
+		require(changes.equals(List.of(100)), "Reservoir did not notify exactly once on commit");
+		try (Transaction outer = Transaction.openOuter()) {
+			try (Transaction inner = outer.openNested()) {
+				require(reservoir.extract(water, 20, inner) == 20, "Nested reservoir extraction failed");
+				inner.commit();
+			}
+			require(reservoir.getContents().amount() == 80, "Nested commit lost tentative extraction");
+			try (Transaction inner = outer.openNested()) {
+				require(reservoir.extract(water, 10, inner) == 10, "Nested reservoir rollback fixture failed");
+			}
+			require(reservoir.getContents().amount() == 80, "Nested abort lost reservoir contents");
+		}
+		require(reservoir.getContents().amount() == 100 && changes.equals(List.of(100)), "Outer abort leaked fluid or a notification");
+
+		ItemFluids taggedWater = SimpleFluid.of(Fluids.WATER).getDefaultStack(40).withAttribute("release_test", 1);
+		FluidVariant tagged = taggedWater.toTransferVariant();
+		Resovoir taggedTank = new Resovoir(100, (tank, delta) -> {});
+		try (Transaction transaction = Transaction.openOuter()) {
+			require(taggedTank.insert(tagged, 40, transaction) == 40, "Reservoir rejected an exact tagged variant");
+			FluidVariant other = taggedWater.withAttribute("release_test", 2).toTransferVariant();
+			require(taggedTank.insert(other, 1, transaction) == 0 && taggedTank.extract(other, 1, transaction) == 0,
+					"Reservoir accepted a different fluid attribute");
+			require(taggedTank.extract(tagged, 10, transaction) == 10 && taggedTank.getResource().equals(tagged),
+					"Partial extraction changed the tagged variant identity");
+			transaction.commit();
+		}
+		require(taggedTank.getContents().equals(taggedWater.ofAmount(30)), "Tagged transfer changed fluid attributes");
+
+		var heldSyringe = ContainerItemContext.withInitial(new ItemStack(PSItems.SYRINGE));
+		var storage = heldSyringe.find(FluidStorage.ITEM);
+		require(storage != null, "Syringe has no public Fabric fluid storage");
+		try (Transaction transaction = Transaction.openOuter()) {
+			require(storage.insert(water, Long.MAX_VALUE, transaction) == 810, "Fabric transfer did not fill a syringe to its native capacity");
+			transaction.commit();
+		}
+		require(ItemFluids.of(heldSyringe.getItemVariant().toStack()).isOf(Fluids.WATER), "Filled syringe lost its water");
+		try (Transaction transaction = Transaction.openOuter()) {
+			require(storage.extract(water, 80, transaction) == 80, "Syringe did not expose a plain water variant");
+			transaction.commit();
+		}
+		require(ItemFluids.of(heldSyringe.getItemVariant().toStack()).amount() == 730, "Partial syringe extraction changed the wrong amount");
+	}
+
+	private static void mechanicalCrafting(ServerWorld world, boolean baseline) throws ReflectiveOperationException {
+		BlockPos pos = world.getSpawnPos().up(8);
+		world.setBlockState(pos, Registries.BLOCK.get(MECHANICAL_CRAFTER).getDefaultState());
+		var crafter = world.getBlockEntity(pos);
+		require(crafter != null, "Create mechanical crafter did not load");
+		ItemFluids water = SimpleFluid.of(Fluids.WATER).getDefaultStack(2_000);
+		ItemStack source = ItemFluids.set(new ItemStack(PSItems.BOTTLE), water);
+		ItemStack[] inputs = {source, new ItemStack(PSItems.SYRINGE), ItemStack.EMPTY, ItemStack.EMPTY};
+		NbtCompound state = crafter.createNbt();
+		NbtList grid = new NbtList();
+		for (int i = 0; i < inputs.length; i++) {
+			NbtCompound entry = new NbtCompound();
+			entry.putInt("x", i % 2);
+			entry.putInt("y", 1 - i / 2);
+			entry.put("item", inputs[i].writeNbt(new NbtCompound()));
+			grid.add(entry);
+		}
+		NbtCompound grouped = new NbtCompound();
+		grouped.put("Grid", grid);
+		state.put("GroupedItems", grouped);
+		// resume the real crafter tick at the end of grid assembly
+		state.putString("Phase", "ASSEMBLING");
+		state.putInt("CountDown", -1);
+		crafter.readNbt(state);
+		crafter.getClass().getMethod("tick").invoke(crafter);
+		NbtCompound result = crafter.createNbt();
+		require("CRAFTING".equals(result.getString("Phase")), "Mechanical crafter did not craft the pouring recipe");
+		var output = result.getCompound("GroupedItems").getList("Grid", NbtElement.COMPOUND_TYPE).stream()
+				.map(tag -> ItemStack.fromNbt(((NbtCompound) tag).getCompound("item")))
+				.filter(stack -> !stack.isEmpty()).toList();
+		require(output.stream().anyMatch(stack -> stack.isOf(PSItems.SYRINGE) && ItemFluids.of(stack).equals(water.ofAmount(810))),
+				"Mechanical crafter did not produce the filled syringe");
+		if (baseline) {
+			require(output.size() == 1, "Original release did not reproduce the missing mechanical crafting remainder");
+		} else {
+			require(output.size() == 2 && output.stream().anyMatch(stack -> stack.isOf(PSItems.BOTTLE)
+					&& ItemFluids.of(stack).equals(water.ofAmount(1_190))), "Mechanical crafter did not preserve the exact pouring remainder");
+		}
+	}
+
+	private static CraftingRecipe recipe(ServerWorld world, String path, CraftingInventory inventory) {
+		var recipe = world.getRecipeManager().getFirstMatch(RecipeType.CRAFTING, inventory, world).orElseThrow();
+		require(recipe.getId().equals(new Identifier(NAMESPACE, path)), "Unexpected crafting match: " + recipe.getId() + " instead of " + path);
+		return recipe;
+	}
+
+	private static CraftingInventory grid(int width, int height, ItemStack... stacks) {
+		CraftingInventory grid = new CraftingInventory(new ScreenHandler(null, 0) {
+			@Override
+			public ItemStack quickMove(PlayerEntity player, int slot) {
+				return ItemStack.EMPTY;
+			}
+
+			@Override
+			public boolean canUse(PlayerEntity player) {
+				return true;
+			}
+		}, width, height);
+		for (int i = 0; i < stacks.length; i++) {
+			grid.setStack(i, stacks[i]);
+		}
+		return grid;
+	}
+
+	private static void writeSnapshot(ServerWorld world) throws IOException {
+		List<String> snapshot = Stream.of(
+				ids("item", Registries.ITEM.getIds().stream()),
+				ids("serializer", Registries.RECIPE_SERIALIZER.getIds().stream()),
+				ids("type", Registries.RECIPE_TYPE.getIds().stream()),
+				ids("recipe", world.getRecipeManager().keys()))
+				.flatMap(entries -> entries).sorted().toList();
+		require(snapshot.stream().anyMatch(entry -> entry.startsWith("recipe ")), "No release recipes registered");
+		Files.write(Path.of("release-snapshot.txt"), snapshot);
+	}
+
+	private static Stream<String> ids(String kind, Stream<Identifier> ids) {
+		return ids.filter(id -> id.getNamespace().equals(NAMESPACE)).map(id -> kind + " " + id);
+	}
+
+	private static boolean flag(String flag) {
+		String value = System.getProperty("psychedelicraft.releaseTest." + flag);
+		require("true".equals(value) || "false".equals(value), "Missing test profile flag: " + flag);
+		return Boolean.parseBoolean(value);
+	}
+
+	private static void require(boolean condition, String message) {
+		if (!condition) {
+			throw new IllegalStateException(message);
+		}
+	}
+}
