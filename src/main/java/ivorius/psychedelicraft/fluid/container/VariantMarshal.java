@@ -36,7 +36,10 @@ public final class VariantMarshal {
     static void bootstrap() {
 		FluidStorage.GENERAL_COMBINED_PROVIDER.register(context -> {
 			if (context.getItemVariant().getItem() instanceof FluidContainer container) {
-				ItemFluidStorage storage = new ItemFluidStorage(context, container, container instanceof FlaskItem);
+				boolean refillable = container instanceof FlaskItem || container == PSItems.WOODEN_MUG
+						|| container == PSItems.STONE_CUP || container == PSItems.GLASS_CHALICE
+						|| container == PSItems.SHOT_GLASS || container == PSItems.BOTTLE;
+				ItemFluidStorage storage = new ItemFluidStorage(context, container, refillable);
 				if (storage.supportsInsertion() || !storage.isResourceBlank()) {
 					return storage;
 				}
@@ -222,7 +225,8 @@ public final class VariantMarshal {
 			}
 			MutableFluidContainer contents = getContents();
 			int amount = toLevels(maxAmount, contents.getCapacity() - contents.getLevel());
-			if (amount == 0 || (!contents.isEmpty() && !resource.equals(packFluid(contents)))) {
+			if (amount == 0 || (!contents.isEmpty() && !resource.equals(packFluid(contents)))
+					|| (!(container instanceof FlaskItem) && !contents.canReceive(SimpleFluid.forVanilla(resource.getFluid())))) {
 				return 0;
 			}
 			setFluid(contents, resource, contents.getLevel() + amount);

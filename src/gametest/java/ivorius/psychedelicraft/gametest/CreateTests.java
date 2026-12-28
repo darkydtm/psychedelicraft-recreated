@@ -1,6 +1,11 @@
 package ivorius.psychedelicraft.gametest;
 
 import com.simibubi.create.AllBlocks;
+import com.simibubi.create.content.fluids.transfer.GenericItemEmptying;
+import com.simibubi.create.content.fluids.transfer.GenericItemFilling;
+import io.github.fabricators_of_create.porting_lib.fluids.FluidStack;
+import ivorius.psychedelicraft.fluid.FluidVolumes;
+import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant;
 import com.simibubi.create.content.kinetics.crafter.MechanicalCrafterBlockEntity;
 import com.simibubi.create.content.processing.basin.BasinBlock;
 import com.simibubi.create.content.processing.basin.BasinBlockEntity;
@@ -26,6 +31,25 @@ import java.util.ArrayList;
 import java.util.List;
 
 final class CreateTests {
+	static void vesselTransfer(TestContext context) {
+		var world = context.getWorld();
+		FluidVariant tea = FluidVariant.of(PSFluids.COCA_TEA.getPhysical().getStandingFluid(), CompatibilityTests.attributes());
+		long amount = FluidVolumes.CUP * 81L;
+		FluidStack fluid = new FluidStack(tea, amount);
+		ItemStack cup = new ItemStack(PSItems.STONE_CUP);
+		context.assertTrue(GenericItemFilling.canItemBeFilled(world, cup), "Spout did not recognize the cup");
+		context.assertTrue(GenericItemFilling.getRequiredAmountForItem(world, cup, fluid) == amount, "Incorrect spout fluid amount");
+		ItemStack filled = GenericItemFilling.fillItem(world, amount, cup, fluid);
+		context.assertTrue(cup.isEmpty() && fluid.isEmpty(), "Spout did not consume its inputs");
+		CompatibilityTests.assertFluid(context, filled, PSFluids.COCA_TEA, FluidVolumes.CUP, CompatibilityTests.attributes());
+		var simulation = GenericItemEmptying.emptyItem(world, filled, true);
+		context.assertTrue(simulation.getFirst().getAmount() == amount && simulation.getFirst().getType().equals(tea), "Drain returned wrong simulated fluid");
+		context.assertFalse(filled.isEmpty(), "Drain simulation consumed cup");
+		var drained = GenericItemEmptying.emptyItem(world, filled, false);
+		context.assertTrue(drained.getFirst().getAmount() == amount && drained.getFirst().getType().equals(tea), "Drain lost fluid variant");
+		context.assertTrue(filled.isEmpty() && ItemStack.areEqual(drained.getSecond(), new ItemStack(PSItems.STONE_CUP)), "Drain did not return empty cup");
+	}
+
 	static void mechanicalCrafting(TestContext context) {
 		ItemStack glass = new ItemStack(Items.RED_STAINED_GLASS);
 		List<ItemStack> bottles = runCrafter(context, new BlockPos(2, 2, 2), 3,

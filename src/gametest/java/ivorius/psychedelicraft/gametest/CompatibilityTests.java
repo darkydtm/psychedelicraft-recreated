@@ -179,6 +179,14 @@ public class CompatibilityTests implements FabricGameTest {
 		context.complete();
 	}
 
+	@GameTest(templateName = EMPTY_STRUCTURE)
+	public void vesselTransfer(TestContext context) {
+		if (FabricLoader.getInstance().isModLoaded("create")) {
+			CreateTests.vesselTransfer(context);
+		}
+		context.complete();
+	}
+
 	static CraftingRecipe recipe(TestContext context, String path) {
 		return (CraftingRecipe) context.getWorld().getRecipeManager().get(new Identifier("psychedelicraft", path)).orElseThrow();
 	}
