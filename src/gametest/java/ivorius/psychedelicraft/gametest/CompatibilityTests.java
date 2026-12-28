@@ -70,7 +70,7 @@ public class CompatibilityTests implements FabricGameTest {
 		CraftingInventory dose = grid(2, 1, extract, new ItemStack(Items.PAPER));
 		CraftingRecipe doseRecipe = recipe(context, "lsa_square");
 		var fluidAware = (ivorius.psychedelicraft.recipe.FluidAwareShapelessRecipe) doseRecipe;
-		context.assertTrue(doseRecipe.matches(dose, context.getWorld()), "Dose mismatch: " + extract.getNbt() + "; ingredients: " + fluidAware.getFluidAwareIngredients().stream().map(ingredient -> ingredient + " bottle=" + ingredient.test(extract) + " paper=" + ingredient.test(new ItemStack(Items.PAPER))).toList());
+		context.assertTrue(doseRecipe.matches(dose, context.getWorld()), "Dose mismatch: " + extract.getNbt() + "; ingredients: " + fluidAware.getFluidAwareIngredients().stream().map(ingredient -> ingredient + " bottle=" + ingredient.test(extract) + " fluid=" + ingredient.fluid().map(f -> f.test(extract)) + " receptical=" + ingredient.receptical().map(f -> f.test(extract)) + " paper=" + ingredient.test(new ItemStack(Items.PAPER))).toList());
 		context.assertTrue(craft(context, "lsa_square", dose).isOf(PSItems.LSA_SQUARE), "Wrong fluid-aware output");
 		context.assertTrue(ItemStack.areEqual(doseRecipe.getRemainder(dose).get(0), extractBottle(19)), "Wrong fluid-aware remainder");
 		context.assertTrue(ItemStack.areEqual(extract, extractBottle(20)), "Remainder mutated its input");

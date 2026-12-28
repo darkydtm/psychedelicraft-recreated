@@ -19,6 +19,7 @@ import net.minecraft.world.World;
 import net.minecraft.world.WorldEvents;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Desc;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
@@ -35,7 +36,7 @@ public abstract class MixinHarvesterMovementBehaviour {
 		}
 	}
 
-	@Redirect(method = "visitNewPosition", at = @At(value = "INVOKE", target = "Lcom/simibubi/create/foundation/utility/BlockHelper;destroyBlockAs"))
+	@Redirect(method = "visitNewPosition", at = @At(value = "INVOKE", desc = @Desc(owner = BlockHelper.class, value = "destroyBlockAs", args = {World.class, BlockPos.class, PlayerEntity.class, ItemStack.class, float.class, Consumer.class})))
 	private void psychedelicraft$harvestWithoutRemovingSupport(World world, BlockPos pos, PlayerEntity player, ItemStack tool, float effectChance, Consumer<ItemStack> drop) {
 		BlockState state = world.getBlockState(pos);
 		if (player == null && state.getBlock() instanceof CannabisPlantBlock

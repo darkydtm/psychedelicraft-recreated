@@ -66,7 +66,7 @@ public record FluidIngredient (SimpleFluid fluid, int level, NbtCompound attribu
     }
 
     public Ingredient toVanillaIngredient(Ingredient receptical) {
-        Stream<ItemStack> stacks = Stream.of(receptical)
+        Stream<ItemStack> stacks = Stream.of(Ingredient.fromJson(receptical.toJson()))
                 .flatMap(i -> Arrays.stream(i.getMatchingStacks()))
                 .map(stack -> MutableFluidContainer.of(stack)
                         .withFluid(fluid)
