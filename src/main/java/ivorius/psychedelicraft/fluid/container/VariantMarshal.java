@@ -46,20 +46,32 @@ public final class VariantMarshal {
 			}
 			return null;
 		});
-		FluidStorage.combinedItemApiProvider(Items.BUCKET).register(context -> new InsertionOnlyStorage<>() {
+		registerEmptyContainer(Items.BUCKET, PSItems.FILLED_BUCKET);
+		registerEmptyContainer(Items.GLASS_BOTTLE, PSItems.FILLED_GLASS_BOTTLE);
+		registerEmptyContainer(Items.BOWL, PSItems.FILLED_BOWL);
+    }
+
+	private static void registerEmptyContainer(Item empty, FluidContainer filled) {
+		FluidStorage.combinedItemApiProvider(empty).register(context -> new InsertionOnlyStorage<>() {
 			@Override
 			public long insert(FluidVariant resource, long maxAmount, TransactionContext transaction) {
 				StoragePreconditions.notBlankNotNegative(resource, maxAmount);
-				if (maxAmount < FluidConstants.BUCKET || !context.getItemVariant().isOf(Items.BUCKET)
-						|| !(resource.getFluid() instanceof PlacedFluid placed) || placed.getType().isEmpty()) {
+				int capacity = filled.getMaxCapacity();
+				long amount = toDroplets(capacity);
+				if (maxAmount < amount || !context.getItemVariant().isOf(empty)
+						|| !(resource.getFluid() instanceof PlacedFluid placed) || placed.getType().isEmpty()
+						|| (empty != Items.BUCKET && !placed.getType().isSuitableContainer(filled))) {
 					return 0;
 				}
-				MutableFluidContainer contents = PSItems.FILLED_BUCKET.toMutable(context.getItemVariant().toStack());
-				ItemStack filled = setFluid(contents, resource, FluidVolumes.BUCKET).asStack();
-				return context.exchange(ItemVariant.of(filled), 1, transaction) == 1 ? FluidConstants.BUCKET : 0;
+				MutableFluidContainer contents = filled.toMutable(context.getItemVariant().toStack());
+				setFluid(contents, resource, capacity);
+				if (!resource.equals(packFluid(contents))) {
+					return 0;
+				}
+				return context.exchange(ItemVariant.of(contents.asStack()), 1, transaction) == 1 ? amount : 0;
 			}
 		});
-    }
+	}
 
 	public static FluidVariant packFluid(MutableFluidContainer contents) {
 		return contents.isEmpty() ? FluidVariant.blank()

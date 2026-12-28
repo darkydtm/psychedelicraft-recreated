@@ -32,22 +32,28 @@ import java.util.List;
 
 final class CreateTests {
 	static void vesselTransfer(TestContext context) {
+		checkVessel(context, new ItemStack(PSItems.STONE_CUP), FluidVolumes.CUP);
+		checkVessel(context, new ItemStack(Items.GLASS_BOTTLE), FluidVolumes.GLASS_BOTTLE);
+		checkVessel(context, new ItemStack(Items.BOWL), FluidVolumes.BOWL);
+	}
+
+	private static void checkVessel(TestContext context, ItemStack cup, int levels) {
 		var world = context.getWorld();
+		ItemStack empty = cup.copy();
 		FluidVariant tea = FluidVariant.of(PSFluids.COCA_TEA.getPhysical().getStandingFluid(), CompatibilityTests.attributes());
-		long amount = FluidVolumes.CUP * 81L;
+		long amount = levels * 81L;
 		FluidStack fluid = new FluidStack(tea, amount);
-		ItemStack cup = new ItemStack(PSItems.STONE_CUP);
 		context.assertTrue(GenericItemFilling.canItemBeFilled(world, cup), "Spout did not recognize the cup");
 		context.assertTrue(GenericItemFilling.getRequiredAmountForItem(world, cup, fluid) == amount, "Incorrect spout fluid amount");
 		ItemStack filled = GenericItemFilling.fillItem(world, amount, cup, fluid);
 		context.assertTrue(cup.isEmpty() && fluid.isEmpty(), "Spout did not consume its inputs");
-		CompatibilityTests.assertFluid(context, filled, PSFluids.COCA_TEA, FluidVolumes.CUP, CompatibilityTests.attributes());
+		CompatibilityTests.assertFluid(context, filled, PSFluids.COCA_TEA, levels, CompatibilityTests.attributes());
 		var simulation = GenericItemEmptying.emptyItem(world, filled, true);
 		context.assertTrue(simulation.getFirst().getAmount() == amount && simulation.getFirst().getType().equals(tea), "Drain returned wrong simulated fluid");
 		context.assertFalse(filled.isEmpty(), "Drain simulation consumed cup");
 		var drained = GenericItemEmptying.emptyItem(world, filled, false);
 		context.assertTrue(drained.getFirst().getAmount() == amount && drained.getFirst().getType().equals(tea), "Drain lost fluid variant");
-		context.assertTrue(filled.isEmpty() && ItemStack.areEqual(drained.getSecond(), new ItemStack(PSItems.STONE_CUP)), "Drain did not return empty cup");
+		context.assertTrue(filled.isEmpty() && ItemStack.areEqual(drained.getSecond(), empty), "Drain did not return empty cup");
 	}
 
 	static void mechanicalCrafting(TestContext context) {
