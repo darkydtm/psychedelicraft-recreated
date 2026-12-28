@@ -31,9 +31,6 @@ public class CreateMixinPlugin implements IMixinConfigPlugin {
 
 	@Override
 	public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-		if (mixinClassName.startsWith("ivorius.psychedelicraft.mixin.create.fabric.")) {
-			return isFabricCreate();
-		}
 		if (mixinClassName.startsWith("ivorius.psychedelicraft.mixin.create.forge.")) {
 			return isForgeCreate();
 		}

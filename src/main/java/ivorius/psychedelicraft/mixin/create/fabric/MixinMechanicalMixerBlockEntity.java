@@ -1,7 +1,7 @@
 package ivorius.psychedelicraft.mixin.create.fabric;
 
 import com.simibubi.create.content.kinetics.mixer.MechanicalMixerBlockEntity;
-import ivorius.psychedelicraft.compat.create.fabric.BasinCrafting;
+import ivorius.psychedelicraft.compat.create.BasinCrafting;
 import net.minecraft.recipe.Recipe;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
