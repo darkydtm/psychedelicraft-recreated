@@ -1,0 +1,37 @@
+name: Game Tests
+on: [push, pull_request]
+
+jobs:
+  gametest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [standalone, create]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Run game tests
+        run: |
+          args=()
+          if [[ '${{ matrix.profile }}' == create ]]; then
+            args+=(-PwithCreate)
+          fi
+          ./gradlew "${args[@]}" runGameTest
+          python3 - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          report = Path('build/gametest.xml')
+          assert report.is_file(), 'Missing game test report'
+          tests = list(ElementTree.parse(report).iter('testcase'))
+          assert tests, 'No game tests executed'
+          assert not any(test.find(tag) is not None for test in tests for tag in ('failure', 'error', 'skipped')), 'Unsuccessful game tests'
+          print(f'{len(tests)} game tests passed')
+          PY
