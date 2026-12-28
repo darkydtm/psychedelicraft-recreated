@@ -61,7 +61,7 @@ public final class ReleaseTests implements ModInitializer {
 				if (forge && withCreate) {
 					require(isForgeCreate(loader), "Unsupported Forge Create runtime or mapping namespace");
 				}
-				nativeCrafting(world);
+				var nativeResults = nativeCrafting(world);
 				if (!baseline) {
 					fabricTransfer();
 				}
@@ -74,7 +74,7 @@ public final class ReleaseTests implements ModInitializer {
 						}
 					}
 				}
-				writeSnapshot(world);
+				writeSnapshot(world, nativeResults);
 				System.out.println("Psychedelicraft release checks passed");
 			} catch (IOException | ReflectiveOperationException failure) {
 				throw new IllegalStateException("Psychedelicraft release checks failed", failure);
@@ -84,7 +84,7 @@ public final class ReleaseTests implements ModInitializer {
 		});
 	}
 
-	private static void nativeCrafting(ServerWorld world) {
+	private static List<ItemStack> nativeCrafting(ServerWorld world) {
 		var emptySyringe = grid(1, 2, new ItemStack(Items.IRON_INGOT), new ItemStack(Items.GLASS));
 		ItemStack syringe = recipe(world, "syringe", emptySyringe).craft(emptySyringe, world.getRegistryManager());
 		require(syringe.isOf(PSItems.SYRINGE) && ItemFluids.of(syringe).isEmpty(), "Empty syringe recipe changed");
@@ -104,8 +104,9 @@ public final class ReleaseTests implements ModInitializer {
 		ItemStack lavaBottle = recipe(world, "pour_drink", pourLava).craft(pourLava, world.getRegistryManager());
 		require(lavaBottle.isOf(PSItems.FILLED_GLASS_BOTTLE) && ItemFluids.of(lavaBottle).equals(lava), "Pouring did not produce the lava bottle variant");
 		var obsidian = grid(2, 2, new ItemStack(Items.WATER_BUCKET), lavaBottle);
-		require(recipe(world, "obsidian_bottle", obsidian).craft(obsidian, world.getRegistryManager()).isOf(PSItems.OBSIDIAN_BOTTLE),
-				"Lava bottle did not make an obsidian bottle");
+		ItemStack obsidianBottle = recipe(world, "obsidian_bottle", obsidian).craft(obsidian, world.getRegistryManager());
+		require(obsidianBottle.isOf(PSItems.OBSIDIAN_BOTTLE), "Lava bottle did not make an obsidian bottle");
+		return List.of(syringe, filledSyringe, remainder.get(0), lavaBottle, obsidianBottle);
 	}
 
 	private static void fabricTransfer() {
@@ -418,8 +419,16 @@ public final class ReleaseTests implements ModInitializer {
 		return grid;
 	}
 
-	private static void writeSnapshot(ServerWorld world) throws IOException {
+	private static void writeSnapshot(ServerWorld world, List<ItemStack> nativeResults) throws IOException {
+		var itemDefinitions = Registries.ITEM.getIds().stream().filter(id -> id.getNamespace().equals(NAMESPACE))
+				.map(id -> {
+					var item = Registries.ITEM.get(id);
+					return "item-definition " + id + " " + item.getClass().getName() + " "
+							+ item.getDefaultStack().writeNbt(new NbtCompound());
+				});
 		List<String> snapshot = Stream.of(
+				itemDefinitions,
+				nativeResults.stream().map(stack -> "native-result " + stack.writeNbt(new NbtCompound())),
 				ids("item", Registries.ITEM.getIds().stream()),
 				ids("serializer", Registries.RECIPE_SERIALIZER.getIds().stream()),
 				ids("type", Registries.RECIPE_TYPE.getIds().stream()),
