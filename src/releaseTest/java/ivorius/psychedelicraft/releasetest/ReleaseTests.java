@@ -245,8 +245,11 @@ public final class ReleaseTests implements ModInitializer {
 		input.setStack(0, wrong);
 		input.setStack(1, bucket);
 		var before = basin.createNbt();
-		require(!(boolean) match.invoke(null, basin, obsidian) && !(boolean) apply.invoke(null, basin, obsidian)
-				&& before.equals(basin.createNbt()), "Basin accepted water instead of lava or changed the inventory");
+		require(!obsidian.matches(grid(2, 2, wrong.copy(), bucket.copy()), world), "Native wrong-fluid fixture matched");
+		require(!(boolean) match.invoke(null, basin, obsidian), "Basin matched water instead of lava");
+		require(before.equals(basin.createNbt()), "Wrong-fluid match changed basin state: " + before + " -> " + basin.createNbt());
+		require(!(boolean) apply.invoke(null, basin, obsidian), "Basin applied water instead of lava");
+		require(before.equals(basin.createNbt()), "Wrong-fluid apply changed basin state: " + before + " -> " + basin.createNbt());
 		input.setStack(0, lava);
 		before = basin.createNbt();
 		require((boolean) match.invoke(null, basin, obsidian) && before.equals(basin.createNbt()),
