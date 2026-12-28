@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import ivorius.psychedelicraft.fluid.FluidVolumes;
+import ivorius.psychedelicraft.fluid.PSFluids;
 import ivorius.psychedelicraft.fluid.SimpleFluid;
 import ivorius.psychedelicraft.fluid.container.FluidTransferUtils;
 import ivorius.psychedelicraft.fluid.container.RecepticalHandler;
@@ -24,9 +25,12 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.fluid.Fluid;
 import net.minecraft.fluid.Fluids;
 import net.minecraft.inventory.CraftingInventory;
 import net.minecraft.inventory.Inventory;
+import net.minecraft.inventory.SimpleInventory;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
@@ -35,6 +39,7 @@ import net.minecraft.nbt.NbtList;
 import net.minecraft.recipe.CraftingRecipe;
 import net.minecraft.recipe.Recipe;
 import net.minecraft.recipe.RecipeType;
+import net.minecraft.recipe.SmeltingRecipe;
 import net.minecraft.registry.Registries;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.server.world.ServerWorld;
@@ -42,6 +47,7 @@ import net.minecraft.state.property.DirectionProperty;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
+import net.minecraft.world.World;
 
 public final class ReleaseTests implements ModInitializer {
 	private static final String NAMESPACE = "psychedelicraft";
@@ -72,6 +78,9 @@ public final class ReleaseTests implements ModInitializer {
 						if (forge) {
 							forgeBasinCrafting(world);
 						}
+						fanProcessing(world);
+						pressDiscovery(world);
+						vesselTransfer(world, forge);
 					}
 				}
 				writeSnapshot(world, nativeResults);
@@ -170,6 +179,130 @@ public final class ReleaseTests implements ModInitializer {
 				&& stackedBottles.getLeft().getCount() == 2, "Rejected bottle exchange consumed fluid or changed the stack");
 	}
 
+	private static void vesselTransfer(ServerWorld world, boolean forge) throws ReflectiveOperationException {
+		checkVessel(world, forge, PSItems.STONE_CUP, PSItems.STONE_CUP, FluidVolumes.CUP);
+		checkVessel(world, forge, Items.BOWL, PSItems.FILLED_BOWL, FluidVolumes.BOWL);
+		checkVessel(world, forge, PSItems.SYRINGE, PSItems.SYRINGE, FluidVolumes.SYRINGE);
+		checkVessel(world, forge, Items.GLASS_BOTTLE, PSItems.FILLED_GLASS_BOTTLE, FluidVolumes.GLASS_BOTTLE);
+	}
+
+	private static void checkVessel(ServerWorld world, boolean forge, Item emptyItem, Item filledItem, int capacity) throws ReflectiveOperationException {
+		Class<?> filling = Class.forName("com.simibubi.create.content.fluids.transfer.GenericItemFilling");
+		Class<?> emptying = Class.forName("com.simibubi.create.content.fluids.transfer.GenericItemEmptying");
+		Class<?> fluidType = Class.forName(forge ? "net.minecraftforge.fluids.FluidStack"
+				: "io.github.fabricators_of_create.porting_lib.fluids.FluidStack");
+		ItemFluids tea = PSFluids.COCA_TEA.getDefaultStack(capacity).withAttribute("release_test", 42);
+		FluidVariant variant = tea.toTransferVariant();
+		int dropletsPerMillibucket = FluidVolumes.BUCKET / 1_000;
+		int amount = forge ? capacity / dropletsPerMillibucket : capacity;
+		Object fluid = forge
+				? fluidType.getConstructor(Fluid.class, int.class, NbtCompound.class).newInstance(variant.getFluid(), amount, variant.getNbt())
+				: fluidType.getConstructor(FluidVariant.class, long.class).newInstance(variant, (long) amount);
+		ItemStack empty = new ItemStack(emptyItem);
+		empty.getOrCreateNbt().putString("ReleaseTest", "vessel");
+		ItemStack input = empty.copy();
+		String vessel = Registries.ITEM.getId(emptyItem).toString();
+		var requiredAmount = filling.getMethod("getRequiredAmountForItem", World.class, ItemStack.class, fluidType);
+		var fill = filling.getMethod("fillItem", World.class, forge ? int.class : long.class, ItemStack.class, fluidType);
+		var getAmount = fluidType.getMethod("getAmount");
+		var canDrain = emptying.getMethod("canItemBeEmptied", World.class, ItemStack.class);
+		var drain = emptying.getMethod("emptyItem", World.class, ItemStack.class, boolean.class);
+		if (forge) {
+			var setAmount = fluidType.getMethod("setAmount", int.class);
+			if (capacity % dropletsPerMillibucket != 0) {
+				setAmount.invoke(fluid, amount + 1);
+				require((int) requiredAmount.invoke(null, world, input, fluid) < 0 && ItemStack.areEqual(input, empty)
+						&& (int) getAmount.invoke(fluid) == amount + 1, "Spout rounded the fractional capacity of " + vessel);
+				ItemStack filled = ItemFluids.set(new ItemStack(filledItem), tea);
+				ItemStack before = filled.copy();
+				Object rejected = drain.invoke(null, world, filled, true);
+				Object recovered = rejected.getClass().getMethod("getFirst").invoke(rejected);
+				require(!(boolean) canDrain.invoke(null, world, filled) && (boolean) fluidType.getMethod("isEmpty").invoke(recovered)
+						&& ItemStack.areEqual(filled, before), "Drain rounded the fractional contents of " + vessel);
+				return;
+			}
+			setAmount.invoke(fluid, amount - 1);
+			require((int) requiredAmount.invoke(null, world, input, fluid) < 0 && ItemStack.areEqual(input, empty)
+					&& (int) getAmount.invoke(fluid) == amount - 1, "Spout accepted insufficient fluid for " + vessel);
+			setAmount.invoke(fluid, amount);
+			require(((ItemStack) fill.invoke(null, world, amount - 1, input, fluid)).isEmpty() && ItemStack.areEqual(input, empty)
+					&& (int) getAmount.invoke(fluid) == amount, "Spout consumed inputs at the wrong fill amount for " + vessel);
+		}
+
+		require((boolean) filling.getMethod("canItemBeFilled", World.class, ItemStack.class).invoke(null, world, input),
+				"Spout did not recognize " + vessel);
+		Object required = requiredAmount.invoke(null, world, input, fluid);
+		require(((Number) required).longValue() == amount && ItemStack.areEqual(input, empty)
+				&& ((Number) getAmount.invoke(fluid)).longValue() == amount, "Spout admission changed inputs or returned wrong amount for " + vessel);
+		ItemStack filled = (ItemStack) fill.invoke(null, world, required, input, fluid);
+		require(input.isEmpty() && (boolean) fluidType.getMethod("isEmpty").invoke(fluid), "Spout did not consume the vessel and fluid for " + vessel);
+		require(filled.isOf(filledItem) && filled.getCount() == 1 && ItemFluids.of(filled).equals(tea)
+				&& filled.getOrCreateNbt().getString("ReleaseTest").equals("vessel"), "Spout changed the item identity, NBT or fluid for " + vessel);
+
+		ItemStack before = filled.copy();
+		require((boolean) canDrain.invoke(null, world, filled), "Drain did not recognize " + vessel);
+		for (boolean simulate : new boolean[] {true, false}) {
+			Object drained = drain.invoke(null, world, filled, simulate);
+			Object recovered = drained.getClass().getMethod("getFirst").invoke(drained);
+			FluidVariant recoveredVariant = forge
+					? FluidVariant.of((Fluid) fluidType.getMethod("getFluid").invoke(recovered), (NbtCompound) fluidType.getMethod("getTag").invoke(recovered))
+					: (FluidVariant) fluidType.getMethod("getType").invoke(recovered);
+			ItemStack returned = (ItemStack) drained.getClass().getMethod("getSecond").invoke(drained);
+			require(((Number) getAmount.invoke(recovered)).longValue() == amount && recoveredVariant.equals(variant),
+					"Drain changed the transferred amount or variant for " + vessel);
+			require(ItemStack.areEqual(returned, empty), "Drain did not return the exact empty " + vessel);
+			require(simulate ? ItemStack.areEqual(filled, before) : filled.isEmpty(), "Drain consumed the wrong input for " + vessel);
+		}
+	}
+
+	private static void fanProcessing(ServerWorld world) throws ReflectiveOperationException {
+		ItemFluids coffee = PSFluids.COFFEE.getDefaultStack(12_150).withAttribute("warmth", 1).withAttribute("release_test", 42);
+		ItemStack cup = ItemFluids.set(new ItemStack(PSItems.STONE_CUP), coffee);
+		cup.getOrCreateNbt().putString("ReleaseTest", "coffee");
+		ItemStack hot = checkFan(world, cup);
+		require(hot.isOf(PSItems.STONE_CUP) && ItemFluids.of(hot).equals(coffee.withAttribute("warmth", 2))
+				&& hot.getOrCreateNbt().getString("ReleaseTest").equals("coffee"), "Fan changed the coffee vessel, amount or attributes");
+		require(checkFan(world, new ItemStack(PSItems.COFFEA_CHERRIES)).isOf(PSItems.COFFEE_BEANS), "Fan did not roast coffee cherries");
+	}
+
+	private static ItemStack checkFan(ServerWorld world, ItemStack input) throws ReflectiveOperationException {
+		var inventory = new SimpleInventory(input.copy());
+		Class<?> type = Class.forName("com.simibubi.create.content.kinetics.fan.processing.AllFanProcessingTypes$BlastingType");
+		Object fan = type.getConstructor().newInstance();
+		require((boolean) type.getMethod("canProcess", ItemStack.class, World.class).invoke(fan, input, world), "Fan rejected " + input);
+		List<?> result = (List<?>) type.getMethod("process", ItemStack.class, World.class).invoke(fan, input, world);
+		SmeltingRecipe nativeRecipe = world.getRecipeManager().getFirstMatch(RecipeType.SMELTING, inventory, world).orElseThrow();
+		require(nativeRecipe.getId().getNamespace().equals(NAMESPACE), "Unexpected fan smelting fixture");
+		ItemStack expected = nativeRecipe.craft(inventory, world.getRegistryManager());
+		require(result != null && result.size() == 1 && ItemStack.areEqual((ItemStack) result.get(0), expected),
+				"Fan output differs from native smelting: " + nativeRecipe.getId());
+		return (ItemStack) result.get(0);
+	}
+
+	private static void pressDiscovery(ServerWorld world) throws ReflectiveOperationException {
+		BlockPos pos = world.getSpawnPos().up(20);
+		world.setBlockState(pos, Registries.BLOCK.get(new Identifier("create", "basin")).getDefaultState());
+		world.setBlockState(pos.up(2), Registries.BLOCK.get(new Identifier("create", "mechanical_press")).getDefaultState());
+		BlockEntity basin = world.getBlockEntity(pos);
+		BlockEntity press = world.getBlockEntity(pos.up(2));
+		require(basin != null && press != null, "Mechanical press fixture did not load");
+		CraftingInventory grid = grid(3, 3);
+		for (int i = 0; i < grid.size(); i++) {
+			grid.setStack(i, new ItemStack(PSItems.OBSIDIAN_BOTTLE));
+		}
+		CraftingRecipe compacting = world.getRecipeManager().getFirstMatch(RecipeType.CRAFTING, grid, world).orElseThrow();
+		require(compacting.getId().getNamespace().equals(NAMESPACE) && compacting.craft(grid, world.getRegistryManager()).isOf(Items.OBSIDIAN),
+				"Native obsidian compacting fixture did not match");
+		Inventory input = (Inventory) basin.getClass().getMethod("getInputInventory").invoke(basin);
+		input.setStack(0, new ItemStack(PSItems.OBSIDIAN_BOTTLE, 9));
+		basin.createNbt();
+		NbtCompound before = basin.createNbt();
+		var matching = press.getClass().getSuperclass().getDeclaredMethod("getMatchingRecipes");
+		matching.setAccessible(true);
+		require(((List<?>) matching.invoke(press)).contains(compacting) && before.equals(basin.createNbt()),
+				"Press did not discover native compacting without mutation");
+	}
+
 	private static void mechanicalCrafting(ServerWorld world, boolean baseline) throws ReflectiveOperationException {
 		BlockPos pos = world.getSpawnPos().up(8);
 		world.setBlockState(pos, Registries.BLOCK.get(MECHANICAL_CRAFTER).getDefaultState());
@@ -256,6 +389,14 @@ public final class ReleaseTests implements ModInitializer {
 		before = basin.createNbt();
 		require((boolean) match.invoke(null, basin, obsidian) && before.equals(basin.createNbt()),
 				"Shapeless match failed or altered the basin");
+		world.setBlockState(pos.up(2), Registries.BLOCK.get(new Identifier("create", "mechanical_mixer")).getDefaultState());
+		var mixer = world.getBlockEntity(pos.up(2));
+		require(mixer != null, "Shapeless mixer fixture did not load");
+		var matching = mixer.getClass().getDeclaredMethod("getMatchingRecipes");
+		matching.setAccessible(true);
+		before = basin.createNbt();
+		require(((List<?>) matching.invoke(mixer)).contains(obsidian) && before.equals(basin.createNbt()),
+				"Mixer did not discover native obsidian bottle crafting without mutation");
 		require((boolean) apply.invoke(null, basin, obsidian) && input.isEmpty(), "Shapeless basin craft failed");
 		var actual = new ArrayList<ItemStack>();
 		for (int slot = 0; slot < output.size(); slot++) {
