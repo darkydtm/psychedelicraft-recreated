@@ -33,3 +33,25 @@ jobs:
       - name: Check release resources and dedicated server profiles
         if: github.ref == 'refs/heads/feat/create-release-compat'
         run: bash .github/scripts/check-release-servers.sh
+      - name: Record verified JAR checksum
+        if: github.ref == 'refs/heads/feat/create-release-compat' && github.event.before == 'f9e25c5183d096b46c3104b5a6ab09a9301b87ce' && github.run_attempt == 1
+        working-directory: build/libs
+        run: |
+          shopt -s nullglob
+          jars=()
+          for jar in *.jar; do
+            [[ "$jar" == *-sources.jar ]] || jars+=("$jar")
+          done
+          test "${#jars[@]}" -eq 1
+          sha256sum -- "${jars[0]}" > SHA256SUMS
+      - name: Retain verified JAR for delivery
+        if: github.ref == 'refs/heads/feat/create-release-compat' && github.event.before == 'f9e25c5183d096b46c3104b5a6ab09a9301b87ce' && github.run_attempt == 1
+        uses: actions/upload-artifact@v4
+        with:
+          name: psychedelicraft-${{ github.sha }}
+          path: |
+            build/libs/*.jar
+            !build/libs/*-sources.jar
+            build/libs/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 1
