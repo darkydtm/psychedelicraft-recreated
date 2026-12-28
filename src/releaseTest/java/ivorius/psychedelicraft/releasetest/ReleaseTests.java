@@ -19,6 +19,7 @@ import net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant;
 import net.fabricmc.fabric.api.transfer.v1.transaction.Transaction;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.fluid.Fluids;
 import net.minecraft.inventory.CraftingInventory;
@@ -28,6 +29,7 @@ import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtList;
 import net.minecraft.recipe.CraftingRecipe;
+import net.minecraft.recipe.Recipe;
 import net.minecraft.recipe.RecipeType;
 import net.minecraft.registry.Registries;
 import net.minecraft.screen.ScreenHandler;
@@ -53,6 +55,9 @@ public final class ReleaseTests implements ModInitializer {
 				}
 				if (withCreate) {
 					mechanicalCrafting(world, baseline);
+					if (!baseline && isForgeCreate()) {
+						forgeBasinCrafting(world);
+					}
 				}
 				writeSnapshot(world);
 				System.out.println("Psychedelicraft release checks passed");
@@ -187,6 +192,103 @@ public final class ReleaseTests implements ModInitializer {
 			require(output.size() == 2 && output.stream().anyMatch(stack -> stack.isOf(PSItems.BOTTLE)
 					&& ItemFluids.of(stack).equals(water.ofAmount(1_190))), "Mechanical crafter did not preserve the exact pouring remainder");
 		}
+	}
+
+	private static boolean isForgeCreate() {
+		FabricLoader loader = FabricLoader.getInstance();
+		return loader.isModLoaded("forge")
+				&& loader.getMappingResolver().getCurrentRuntimeNamespace().equals("srg")
+				&& loader.getModContainer("create")
+						.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("6.0.8"))
+						.orElse(false);
+	}
+
+	private static void forgeBasinCrafting(ServerWorld world) throws ReflectiveOperationException {
+		BlockPos pos = world.getSpawnPos().up(12);
+		world.setBlockState(pos, Registries.BLOCK.get(new Identifier("create", "basin")).getDefaultState());
+		var basin = world.getBlockEntity(pos);
+		require(basin != null, "Create basin did not load");
+		Class<?> basinClass = basin.getClass();
+		Class<?> basinRecipe = Class.forName("com.simibubi.create.content.processing.basin.BasinRecipe");
+		var match = basinRecipe.getMethod("match", basinClass, Recipe.class);
+		var apply = basinRecipe.getMethod("apply", basinClass, Recipe.class);
+		var simulate = basinRecipe.getDeclaredMethod("apply", basinClass, Recipe.class, boolean.class);
+		simulate.setAccessible(true);
+
+		Object input = basinClass.getMethod("getInputInventory").invoke(basin);
+		Object output = basinClass.getMethod("getOutputInventory").invoke(basin);
+		var setInput = input.getClass().getMethod("setStackInSlot", int.class, ItemStack.class);
+		var setOutput = output.getClass().getMethod("setStackInSlot", int.class, ItemStack.class);
+		ItemFluids water = SimpleFluid.of(Fluids.WATER).getDefaultStack(2_000);
+		ItemStack source = ItemFluids.set(new ItemStack(PSItems.BOTTLE), water);
+		ItemStack syringe = new ItemStack(PSItems.SYRINGE);
+		CraftingRecipe pour = recipe(world, "pour_drink", grid(2, 2, source.copy(), syringe.copy()));
+		setInput.invoke(input, 0, source);
+		setInput.invoke(input, 1, syringe);
+		ItemStack filled = ItemFluids.set(new ItemStack(PSItems.SYRINGE), water.ofAmount(810));
+		ItemStack remainder = ItemFluids.set(new ItemStack(PSItems.BOTTLE), water.ofAmount(1_190));
+
+		var blockers = List.of(Items.COBBLESTONE, Items.DIRT, Items.SAND, Items.GRAVEL,
+				Items.STONE, Items.CLAY_BALL, Items.GOLD_INGOT, Items.IRON_INGOT);
+		require((int) output.getClass().getMethod("getSlots").invoke(output) == blockers.size() + 1,
+				"Unexpected Forge basin output size");
+		for (int i = 0; i < blockers.size(); i++) {
+			setOutput.invoke(output, i, new ItemStack(blockers.get(i)));
+		}
+		var blocked = basinInventoryState(input, output);
+		var acceptOutputs = basinClass.getMethod("acceptOutputs", List.class, List.class, boolean.class);
+		require((boolean) acceptOutputs.invoke(basin, List.of(filled.copy()), List.of(), true)
+				&& (boolean) acceptOutputs.invoke(basin, List.of(remainder.copy()), List.of(), true)
+				&& blocked.equals(basinInventoryState(input, output)), "Basin fixture must fit either output alone without mutation");
+		require(!(boolean) match.invoke(null, basin, pour) && blocked.equals(basinInventoryState(input, output)),
+				"Basin matched pouring with space for only one output or changed inventories");
+		require(!(boolean) simulate.invoke(null, basin, pour, true) && blocked.equals(basinInventoryState(input, output)),
+				"Basin simulated pouring with space for only one output or changed inventories");
+		require(!(boolean) apply.invoke(null, basin, pour) && blocked.equals(basinInventoryState(input, output)),
+				"Basin applied pouring without combined output capacity or changed inventories");
+
+		for (int i = 0; i < blockers.size(); i++) {
+			setOutput.invoke(output, i, ItemStack.EMPTY);
+		}
+		var ready = basinInventoryState(input, output);
+		require((boolean) match.invoke(null, basin, pour) && ready.equals(basinInventoryState(input, output)),
+				"Basin did not match pouring without changing inventories");
+		require((boolean) simulate.invoke(null, basin, pour, true) && ready.equals(basinInventoryState(input, output)),
+				"Basin did not simulate pouring without changing inventories");
+
+		BlockPos mixerPos = pos.up(2);
+		world.setBlockState(mixerPos, Registries.BLOCK.get(new Identifier("create", "mechanical_mixer")).getDefaultState());
+		var mixer = world.getBlockEntity(mixerPos);
+		require(mixer != null, "Create mechanical mixer did not load");
+		var matching = mixer.getClass().getDeclaredMethod("getMatchingRecipes");
+		matching.setAccessible(true);
+		var matches = (List<?>) matching.invoke(mixer);
+		require(matches.stream().anyMatch(recipe -> recipe instanceof Recipe<?> candidate && candidate.getId().equals(pour.getId()))
+				&& ready.equals(basinInventoryState(input, output)), "Mixer did not discover pouring without changing inventories");
+
+		require((boolean) apply.invoke(null, basin, pour), "Basin did not apply pouring");
+		require(inventoryContents(input).isEmpty(), "Basin did not consume both pouring inputs");
+		var results = inventoryContents(output).stream().map(stack -> stack.writeNbt(new NbtCompound())).toList();
+		require(results.size() == 2 && results.contains(filled.writeNbt(new NbtCompound()))
+				&& results.contains(remainder.writeNbt(new NbtCompound())), "Basin did not preserve the exact pouring result and remainder");
+	}
+
+	private static List<NbtCompound> basinInventoryState(Object input, Object output) throws ReflectiveOperationException {
+		return List.of(((NbtCompound) input.getClass().getMethod("serializeNBT").invoke(input)).copy(),
+				((NbtCompound) output.getClass().getMethod("serializeNBT").invoke(output)).copy());
+	}
+
+	private static List<ItemStack> inventoryContents(Object inventory) throws ReflectiveOperationException {
+		var getStack = inventory.getClass().getMethod("getStackInSlot", int.class);
+		int slots = (int) inventory.getClass().getMethod("getSlots").invoke(inventory);
+		List<ItemStack> contents = new ArrayList<>();
+		for (int i = 0; i < slots; i++) {
+			ItemStack stack = (ItemStack) getStack.invoke(inventory, i);
+			if (!stack.isEmpty()) {
+				contents.add(stack);
+			}
+		}
+		return contents;
 	}
 
 	private static CraftingRecipe recipe(ServerWorld world, String path, CraftingInventory inventory) {
