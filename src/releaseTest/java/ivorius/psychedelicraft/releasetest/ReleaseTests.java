@@ -9,6 +9,7 @@ import java.util.stream.Stream;
 
 import ivorius.psychedelicraft.fluid.FluidVolumes;
 import ivorius.psychedelicraft.fluid.SimpleFluid;
+import ivorius.psychedelicraft.fluid.container.FluidTransferUtils;
 import ivorius.psychedelicraft.fluid.container.Resovoir;
 import ivorius.psychedelicraft.item.PSItems;
 import ivorius.psychedelicraft.item.component.ItemFluids;
@@ -138,6 +139,14 @@ public final class ReleaseTests implements ModInitializer {
 			transaction.commit();
 		}
 		require(ItemFluids.of(heldSyringe.getItemVariant().toStack()).amount() == 730, "Partial syringe extraction changed the wrong amount");
+
+		FluidVariant lava = FluidVariant.of(Fluids.LAVA);
+		var singleBottle = FluidTransferUtils.deposit(new ItemStack(Items.GLASS_BOTTLE), lava, FluidVolumes.GLASS_BOTTLE);
+		require(singleBottle.getRight() == 0 && singleBottle.getLeft().isOf(PSItems.FILLED_GLASS_BOTTLE)
+				&& ItemFluids.of(singleBottle.getLeft()).isOf(Fluids.LAVA), "Transfer did not fill a glass bottle with lava");
+		var stackedBottles = FluidTransferUtils.deposit(new ItemStack(Items.GLASS_BOTTLE, 2), lava, FluidVolumes.GLASS_BOTTLE);
+		require(stackedBottles.getRight() == FluidVolumes.GLASS_BOTTLE && stackedBottles.getLeft().isOf(Items.GLASS_BOTTLE)
+				&& stackedBottles.getLeft().getCount() == 2, "Rejected bottle exchange consumed fluid or changed the stack");
 	}
 
 	private static void mechanicalCrafting(ServerWorld world, boolean baseline) throws ReflectiveOperationException {
