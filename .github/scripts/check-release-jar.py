@@ -21,6 +21,11 @@ def normalize_json(value):
 		# these fluids are selected from an unordered set by the loot function
 		if value.get('function') == 'psychedelicraft:set_fluids' and isinstance(value.get('fluid'), list):
 			value['fluid'].sort()
+		if value.get('type') == 'psychedelicraft:hardening':
+			for key in ('require', 'reject', 'allow'):
+				entries = value.get('impurities', {}).get(key)
+				if isinstance(entries, list):
+					entries.sort()
 	elif isinstance(value, list):
 		value = [normalize_json(item) for item in value]
 	return value
