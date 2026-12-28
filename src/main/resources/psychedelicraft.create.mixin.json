@@ -11,6 +11,8 @@
 	"mixins": [
 		"MixinBasinRecipe",
 		"forge.MixinBasinBlockEntity",
+		"forge.MixinGenericItemEmptying",
+		"forge.MixinGenericItemFilling",
 		"MixinMechanicalCrafterBlockEntity",
 		"MixinRecipeGridHandler"
 	]
