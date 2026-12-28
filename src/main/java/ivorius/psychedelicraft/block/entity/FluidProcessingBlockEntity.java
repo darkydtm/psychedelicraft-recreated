@@ -119,6 +119,12 @@ public abstract class FluidProcessingBlockEntity extends FlaskBlockEntity implem
         super.onFill(resovoir, amountFilled);
     }
 
+	@Override
+	public void onReplace(Resovoir resovoir) {
+		setTimeProcessed(0);
+		onFill(resovoir, resovoir.getLevel());
+	}
+
     @Override
     public void writeNbt(NbtCompound compound) {
         super.writeNbt(compound);

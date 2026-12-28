@@ -13,6 +13,7 @@ import ivorius.psychedelicraft.config.PSConfig;
 import ivorius.psychedelicraft.entity.PSEntities;
 import ivorius.psychedelicraft.entity.drug.DrugProperties;
 import ivorius.psychedelicraft.fluid.PSFluids;
+import ivorius.psychedelicraft.fluid.container.FluidContainerRegistry;
 import ivorius.psychedelicraft.item.PSItemGroups;
 import ivorius.psychedelicraft.item.PSItems;
 import ivorius.psychedelicraft.network.Channel;
@@ -78,6 +79,7 @@ public class Psychedelicraft implements ModInitializer {
         PSTags.bootstrap();
         PSItemGroups.bootstrap();
         PSFluids.bootstrap();
+		FluidContainerRegistry.bootstrap();
         PSRecipes.bootstrap();
         PSEntities.bootstrap();
         PSWorldGen.bootstrap();

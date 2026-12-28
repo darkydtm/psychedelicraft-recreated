@@ -1,0 +1,69 @@
+name: Game Tests
+on: [push, pull_request]
+
+jobs:
+  gametest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [standalone, create, create-baseline]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Run game tests
+        run: |
+          args=()
+          if [[ '${{ matrix.profile }}' != standalone ]]; then
+            args+=(-PwithCreate)
+          fi
+          if [[ '${{ matrix.profile }}' == create-baseline ]]; then
+            export JAVA_TOOL_OPTIONS=-Dfabric.debug.disableModIds=psychedelicraft,psychedelicraft_gametest
+          fi
+          result=0
+          ./gradlew "${args[@]}" remapJar runGameTest || result=$?
+          python3 - '${{ matrix.profile }}' "$result" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          from xml.etree import ElementTree
+          from zipfile import ZipFile
+
+          profile, result = sys.argv[1:]
+          jars = [p for p in Path('build/libs').glob('*.jar') if not p.name.endswith('-sources.jar')]
+          assert len(jars) == 1, 'Expected one remapped mod jar'
+          with ZipFile(jars[0]) as jar:
+              metadata = json.loads(jar.read('fabric.mod.json'))
+              assert metadata['id'] == 'psychedelicraft' and 'create' not in metadata['depends']
+              assert not any(name.startswith(('com/simibubi/create/', 'ivorius/psychedelicraft/gametest/')) for name in jar.namelist())
+              assert 'psychedelicraft.create.mixin.json' in jar.namelist()
+              assert not any('create-fabric' in entry['file'] for entry in metadata.get('jars', []))
+          report = Path('build/gametest.xml')
+          assert report.is_file(), 'Missing game test report'
+          tests = list(ElementTree.parse(report).iter('testcase'))
+          expected_counts = {'standalone': 8, 'create': 68, 'create-baseline': 60}
+          assert len(tests) == expected_counts[profile], 'Unexpected game test count'
+          # These two failures also reproduce with both Psychedelicraft mods disabled.
+          upstream = {
+              'TestItems.attributeFilters': 'item not present: 1 brass_block',
+              'TestFluids.thresholdSwitch': 'Expected property lit to be false, was true',
+          } if profile != 'standalone' else {}
+          failures = []
+          for test in tests:
+              assert test.find('error') is None and test.find('skipped') is None, test.attrib
+              for issue in test.findall('failure'):
+                  name = test.attrib['name']
+                  message = issue.attrib.get('message', '')
+                  print(name, message)
+                  assert name in upstream and message.startswith(upstream[name]), 'Unexpected game test failure'
+                  failures.append(name)
+          assert len(failures) == len(set(failures)), 'Duplicate failures'
+          assert int(result) == (1 if failures else 0), 'Unexpected Gradle exit status'
+          print(f'{len(tests) - len(failures)} game tests passed; {len(failures)} known upstream failures')
+          PY

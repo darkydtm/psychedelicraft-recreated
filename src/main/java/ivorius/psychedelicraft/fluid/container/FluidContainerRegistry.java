@@ -93,4 +93,6 @@ public class FluidContainerRegistry {
 
         VariantMarshal.bootstrap();
     }
+
+	public static void bootstrap() { }
 }

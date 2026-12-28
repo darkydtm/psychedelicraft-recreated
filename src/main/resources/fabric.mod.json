@@ -31,7 +31,8 @@
     ]
   },
   "mixins": [
-    "psychedelicraft.mixin.json"
+    "psychedelicraft.mixin.json",
+    "psychedelicraft.create.mixin.json"
   ],
   "depends": {
     "fabricloader": ">=0.12.0",
@@ -41,7 +42,8 @@
     "fabric-resource-loader-v0": ">=0.1.0"
   },
   "suggests": {
-    "modmenu": "*"
+    "modmenu": "*",
+    "create": "*"
   },
   "custom": {
     "fabwork": {

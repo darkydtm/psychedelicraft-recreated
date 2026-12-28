@@ -5,10 +5,10 @@ buildscript {
 }
 plugins {
     id 'java-library'
-    id 'fabric-loom' version '1.6-SNAPSHOT'
+    id 'fabric-loom' version '1.10.5'
     id 'maven-publish'
     id 'com.modrinth.minotaur' version '2.+'
-    id 'org.ajoberstar.reckon' version '0.13.0'
+    id 'org.ajoberstar.reckon' version '0.13.1'
 }
 apply plugin: 'dex.plugins.outlet'
 
@@ -26,9 +26,40 @@ group = project.group
 description = project.displayname
 archivesBaseName = project.name
 
+def withCreate = providers.gradleProperty('withCreate').isPresent()
+def createDependency = 'com.simibubi.create:create-fabric:6.0.8.1+build.1744-mc1.20.1'
+
+sourceSets {
+	gametest {
+		compileClasspath += main.output + main.compileClasspath
+		runtimeClasspath += main.output + main.runtimeClasspath
+	}
+}
+
 loom {
     mixin.defaultRefmapName = 'psychedelicraft.mixin.refmap.json'
     accessWidenerPath = file('src/main/resources/psychedelicraft.aw')
+	mixin.add(sourceSets.main)
+	mixin.add(sourceSets.gametest, 'psychedelicraft.gametest.mixin.refmap.json')
+	mods {
+		psychedelicraft {
+			sourceSet sourceSets.main
+		}
+		psychedelicraft_gametest {
+			sourceSet sourceSets.gametest
+		}
+	}
+	runs {
+		gameTest {
+			server()
+			source sourceSets.gametest
+			runDir(withCreate ? 'run-gametest-create' : 'run-gametest')
+			property 'fabric-api.gametest'
+			property 'fabric-api.gametest.report-file', layout.buildDirectory.file('gametest.xml').get().asFile.absolutePath
+			property 'psychedelicraft.gametest.withCreate', withCreate.toString()
+			ideConfigGenerated false
+		}
+	}
 }
 
 reckon {
@@ -42,13 +73,55 @@ repositories {
     maven { name 'modmenu'; url 'https://maven.terraformersmc.com/releases' }
     maven { name 'minelp-releases'; url 'https://repo.minelittlepony-mod.com/maven/release' }
     maven { name 'TerraformersMC'; url 'https://maven.terraformersmc.com/' }
+	maven {
+		url 'https://mvn.devos.one/snapshots'
+		content {
+			includeGroup 'com.simibubi.create'
+			includeGroup 'com.tterrag.registrate_fabric'
+			includeGroup 'io.github.tropheusj'
+		}
+	}
+	maven {
+		url 'https://mvn.devos.one/releases'
+		content { includeGroup 'io.github.fabricators_of_create.Porting-Lib' }
+	}
+	maven {
+		url 'https://maven.createmod.net'
+		content {
+			includeGroupByRegex 'net\\.createmod(\\..*)?'
+			includeGroupByRegex 'dev\\.engine-room(\\..*)?'
+		}
+	}
+	maven {
+		url 'https://raw.githubusercontent.com/Fuzss/modresources/main/maven'
+		content { includeGroup 'fuzs.forgeconfigapiport' }
+	}
+	maven {
+		url 'https://maven.jamieswhiteshirt.com/libs-release'
+		content { includeGroup 'com.jamieswhiteshirt' }
+	}
+	mavenCentral()
 }
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
     mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
-    modApi "net.fabricmc:fabric-loader:${project.loader_version}"
-    modApi "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
+	modApi "net.fabricmc:fabric-loader:${withCreate ? '0.17.2' : project.loader_version}"
+	modApi "net.fabricmc.fabric-api:fabric-api:${withCreate ? '0.92.6+1.20.1' : project.fabric_version}"
+
+	modCompileOnly(createDependency) {
+		exclude group: 'net.fabricmc', module: 'fabric-loader'
+		exclude group: 'net.fabricmc.fabric-api'
+	}
+	compileOnly 'io.github.llamalad7:mixinextras-common:0.4.1'
+	if (withCreate) {
+		runtimeOnly 'net.fabricmc:sponge-mixin:0.16.3+mixin.0.8.7'
+		runtimeOnly 'io.github.llamalad7:mixinextras-fabric:0.4.1'
+		modLocalRuntime(createDependency) {
+			exclude group: 'net.fabricmc', module: 'fabric-loader'
+			exclude group: 'net.fabricmc.fabric-api'
+		}
+	}
 
     modApi "com.minelittlepony:kirin:${project.kirin_version}"
     include "com.minelittlepony:kirin:${project.kirin_version}"

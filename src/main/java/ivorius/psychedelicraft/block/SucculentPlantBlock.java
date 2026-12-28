@@ -47,7 +47,7 @@ public abstract class SucculentPlantBlock extends PlantBlock implements Fertiliz
     }
 
     @Override
-    protected boolean canPlantOnTop(BlockState floor, BlockView world, BlockPos pos) {
+    public boolean canPlantOnTop(BlockState floor, BlockView world, BlockPos pos) {
         return floor.isSideSolid(world, pos, Direction.UP, SideShapeType.CENTER);
     }
 

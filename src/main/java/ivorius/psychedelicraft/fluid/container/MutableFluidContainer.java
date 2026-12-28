@@ -22,6 +22,7 @@ public class MutableFluidContainer {
     protected SimpleFluid fluid;
     protected int level;
     protected NbtCompound attributes;
+	private boolean explicitEmptyAttributes;
 
     @Nullable
     protected NbtCompound stackNbt;
@@ -32,10 +33,13 @@ public class MutableFluidContainer {
         this.level = level;
         this.attributes = attributes;
         this.stackNbt = stackNbt;
+		this.explicitEmptyAttributes = stackNbt != null && stackNbt.getCompound("fluid").getBoolean("explicitEmptyAttributes");
     }
 
     public MutableFluidContainer copy() {
-        return new MutableFluidContainer(container, getFluid(), getLevel(), attributes.copy(), stackNbt == null ? null : stackNbt.copy());
+		MutableFluidContainer copy = new MutableFluidContainer(container, getFluid(), getLevel(), attributes.copy(), stackNbt == null ? null : stackNbt.copy());
+		copy.explicitEmptyAttributes = explicitEmptyAttributes;
+		return copy;
     }
 
     public ItemStack asStack() {
@@ -48,7 +52,13 @@ public class MutableFluidContainer {
         NbtCompound fluidTag = stack.getOrCreateSubNbt("fluid");
         fluidTag.putInt("level", getLevel());
         fluidTag.putString("id", getFluid().getId().toString());
-        fluidTag.put("attributes", (isEmpty() ? FluidContainer.EMPTY_NBT : attributes).copy());
+        fluidTag.put("attributes", attributes.copy());
+		// distinguish an explicit empty Fabric tag from legacy untagged fluid data
+		if (explicitEmptyAttributes && attributes.isEmpty()) {
+			fluidTag.putBoolean("explicitEmptyAttributes", true);
+		} else {
+			fluidTag.remove("explicitEmptyAttributes");
+		}
         return stack;
     }
 
@@ -91,6 +101,7 @@ public class MutableFluidContainer {
         }
         if (fluid.isEmpty()) {
             this.attributes = FluidContainer.EMPTY_NBT;
+			this.explicitEmptyAttributes = false;
         }
 
         return this;
@@ -98,8 +109,20 @@ public class MutableFluidContainer {
 
     public MutableFluidContainer withAttributes(@Nullable NbtCompound attributes) {
         this.attributes = isEmpty() || attributes == null || attributes.isEmpty() ? FluidContainer.EMPTY_NBT : attributes.copy();
+		this.explicitEmptyAttributes = false;
         return this;
     }
+
+	@Nullable
+	NbtCompound getVariantAttributes() {
+		return attributes.isEmpty() && !explicitEmptyAttributes ? null : attributes;
+	}
+
+	MutableFluidContainer withVariantAttributes(@Nullable NbtCompound attributes) {
+		withAttributes(attributes);
+		explicitEmptyAttributes = !isEmpty() && attributes != null && attributes.isEmpty();
+		return this;
+	}
 
     /**
      * Removes a certain amount of fluid from the given stack and returns a
@@ -136,6 +159,7 @@ public class MutableFluidContainer {
         }
 
         attributes = other.attributes;
+		explicitEmptyAttributes = other.explicitEmptyAttributes;
         return withFluid(other.getFluid()).withLevel(getLevel() + other.getLevel());
     }
 
@@ -163,6 +187,7 @@ public class MutableFluidContainer {
         }
 
         outputContainer.attributes = attributes.copy();
+		outputContainer.explicitEmptyAttributes = explicitEmptyAttributes;
         drain(levels);
         outputContainer.deposit(levels, inputFluid);
         if (changeCallback != null) {

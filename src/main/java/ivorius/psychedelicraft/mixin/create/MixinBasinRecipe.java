@@ -1,0 +1,30 @@
+package ivorius.psychedelicraft.mixin.create;
+
+import com.simibubi.create.content.processing.basin.BasinBlockEntity;
+import com.simibubi.create.content.processing.basin.BasinRecipe;
+import ivorius.psychedelicraft.compat.create.BasinCrafting;
+import net.minecraft.recipe.CraftingRecipe;
+import net.minecraft.recipe.Recipe;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Desc;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+
+@Mixin(value = BasinRecipe.class, remap = false)
+public abstract class MixinBasinRecipe {
+	@Inject(method = "match", at = @At("HEAD"), cancellable = true)
+	private static void psychedelicraft$match(BasinBlockEntity basin, Recipe<?> recipe, CallbackInfoReturnable<Boolean> cir) {
+		if (recipe instanceof CraftingRecipe crafting && BasinCrafting.handles(recipe)) {
+			cir.setReturnValue(BasinCrafting.apply(basin, crafting, true));
+		}
+	}
+
+	@Inject(target = @Desc(value = "apply", args = {BasinBlockEntity.class, Recipe.class, boolean.class}, ret = boolean.class),
+			at = @At("HEAD"), cancellable = true)
+	private static void psychedelicraft$apply(BasinBlockEntity basin, Recipe<?> recipe, boolean simulate, CallbackInfoReturnable<Boolean> cir) {
+		if (recipe instanceof CraftingRecipe crafting && BasinCrafting.handles(recipe)) {
+			cir.setReturnValue(BasinCrafting.apply(basin, crafting, simulate));
+		}
+	}
+}

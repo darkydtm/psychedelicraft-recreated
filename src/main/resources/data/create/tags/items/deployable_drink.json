@@ -1,0 +1,12 @@
+{
+	"replace": false,
+	"values": [
+		"psychedelicraft:wooden_mug",
+		"psychedelicraft:stone_cup",
+		"psychedelicraft:glass_chalice",
+		"psychedelicraft:shot_glass",
+		"psychedelicraft:bottle",
+		"psychedelicraft:filled_glass_bottle",
+		"psychedelicraft:filled_bowl"
+	]
+}
