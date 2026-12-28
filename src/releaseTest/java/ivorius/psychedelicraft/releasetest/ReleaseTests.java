@@ -244,6 +244,8 @@ public final class ReleaseTests implements ModInitializer {
 				"Wrong-fluid fixture changed the vessel instead of its contents");
 		input.setStack(0, wrong);
 		input.setStack(1, bucket);
+		// consume the initial one-shot tank animation serialization flag
+		basin.createNbt();
 		var before = basin.createNbt();
 		require(!obsidian.matches(grid(2, 2, wrong.copy(), bucket.copy()), world), "Native wrong-fluid fixture matched");
 		require(!(boolean) match.invoke(null, basin, obsidian), "Basin matched water instead of lava");
