@@ -48,14 +48,20 @@ public final class ReleaseTests implements ModInitializer {
 				ServerWorld world = server.getOverworld();
 				boolean baseline = flag("baseline");
 				boolean withCreate = flag("create");
+				boolean forge = flag("forge");
+				FabricLoader loader = FabricLoader.getInstance();
+				require(loader.isModLoaded("forge") == forge, "Forge runtime profile mismatch");
 				require(Registries.BLOCK.containsId(MECHANICAL_CRAFTER) == withCreate, "Create runtime profile mismatch");
+				if (forge && withCreate) {
+					require(isForgeCreate(loader), "Unsupported Forge Create runtime or mapping namespace");
+				}
 				nativeCrafting(world);
 				if (!baseline) {
 					fabricTransfer();
 				}
 				if (withCreate) {
 					mechanicalCrafting(world, baseline);
-					if (!baseline && isForgeCreate()) {
+					if (!baseline && forge) {
 						forgeBasinCrafting(world);
 					}
 				}
@@ -194,10 +200,8 @@ public final class ReleaseTests implements ModInitializer {
 		}
 	}
 
-	private static boolean isForgeCreate() {
-		FabricLoader loader = FabricLoader.getInstance();
-		return loader.isModLoaded("forge")
-				&& loader.getMappingResolver().getCurrentRuntimeNamespace().equals("srg")
+	private static boolean isForgeCreate(FabricLoader loader) {
+		return loader.getMappingResolver().getCurrentRuntimeNamespace().equals("srg")
 				&& loader.getModContainer("create")
 						.map(mod -> mod.getMetadata().getVersion().getFriendlyString().equals("6.0.8"))
 						.orElse(false);
