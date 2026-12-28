@@ -10,6 +10,7 @@ import java.util.stream.Stream;
 import ivorius.psychedelicraft.fluid.FluidVolumes;
 import ivorius.psychedelicraft.fluid.SimpleFluid;
 import ivorius.psychedelicraft.fluid.container.FluidTransferUtils;
+import ivorius.psychedelicraft.fluid.container.RecepticalHandler;
 import ivorius.psychedelicraft.fluid.container.Resovoir;
 import ivorius.psychedelicraft.item.PSItems;
 import ivorius.psychedelicraft.item.component.ItemFluids;
@@ -20,9 +21,12 @@ import net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant;
 import net.fabricmc.fabric.api.transfer.v1.transaction.Transaction;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.block.Blocks;
+import net.minecraft.block.entity.BlockEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.fluid.Fluids;
 import net.minecraft.inventory.CraftingInventory;
+import net.minecraft.inventory.Inventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
@@ -34,8 +38,10 @@ import net.minecraft.recipe.RecipeType;
 import net.minecraft.registry.Registries;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.server.world.ServerWorld;
+import net.minecraft.state.property.DirectionProperty;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
 
 public final class ReleaseTests implements ModInitializer {
 	private static final String NAMESPACE = "psychedelicraft";
@@ -61,8 +67,11 @@ public final class ReleaseTests implements ModInitializer {
 				}
 				if (withCreate) {
 					mechanicalCrafting(world, baseline);
-					if (!baseline && forge) {
-						forgeBasinCrafting(world);
+					if (!baseline) {
+						shapelessBasinCrafting(world);
+						if (forge) {
+							forgeBasinCrafting(world);
+						}
 					}
 				}
 				writeSnapshot(world);
@@ -207,6 +216,52 @@ public final class ReleaseTests implements ModInitializer {
 						.orElse(false);
 	}
 
+	private static void shapelessBasinCrafting(ServerWorld world) throws ReflectiveOperationException {
+		BlockPos pos = world.getSpawnPos().up(16);
+		world.setBlockState(pos, Registries.BLOCK.get(new Identifier("create", "basin")).getDefaultState());
+		var basin = world.getBlockEntity(pos);
+		require(basin != null, "Create basin did not load");
+		Class<?> type = basin.getClass();
+		Class<?> recipes = Class.forName("com.simibubi.create.content.processing.basin.BasinRecipe");
+		var match = recipes.getMethod("match", type, Recipe.class);
+		var apply = recipes.getMethod("apply", type, Recipe.class);
+		Inventory input = (Inventory) type.getMethod("getInputInventory").invoke(basin);
+		Inventory output = (Inventory) type.getMethod("getOutputInventory").invoke(basin);
+		ItemStack lava = ItemFluids.set(new ItemStack(PSItems.FILLED_GLASS_BOTTLE),
+				SimpleFluid.of(Fluids.LAVA).getDefaultStack(FluidVolumes.GLASS_BOTTLE));
+		ItemStack bucket = new ItemStack(Items.WATER_BUCKET);
+		var grid = grid(2, 2, lava.copy(), bucket.copy());
+		CraftingRecipe obsidian = recipe(world, "obsidian_bottle", grid);
+		var expected = new ArrayList<ItemStack>();
+		expected.add(obsidian.craft(grid, world.getRegistryManager()));
+		obsidian.getRemainder(grid).stream().filter(stack -> !stack.isEmpty()).forEach(expected::add);
+
+		ItemStack wrong = RecepticalHandler.applyFluid(lava.copy(),
+				SimpleFluid.of(Fluids.WATER).getDefaultStack(FluidVolumes.GLASS_BOTTLE));
+		require(wrong.isOf(PSItems.FILLED_GLASS_BOTTLE) && ItemFluids.of(wrong).isOf(Fluids.WATER),
+				"Wrong-fluid fixture changed the vessel instead of its contents");
+		input.setStack(0, wrong);
+		input.setStack(1, bucket);
+		var before = basin.createNbt();
+		require(!(boolean) match.invoke(null, basin, obsidian) && !(boolean) apply.invoke(null, basin, obsidian)
+				&& before.equals(basin.createNbt()), "Basin accepted water instead of lava or changed the inventory");
+		input.setStack(0, lava);
+		before = basin.createNbt();
+		require((boolean) match.invoke(null, basin, obsidian) && before.equals(basin.createNbt()),
+				"Shapeless match failed or altered the basin");
+		require((boolean) apply.invoke(null, basin, obsidian) && input.isEmpty(), "Shapeless basin craft failed");
+		var actual = new ArrayList<ItemStack>();
+		for (int slot = 0; slot < output.size(); slot++) {
+			if (!output.getStack(slot).isEmpty()) {
+				actual.add(output.getStack(slot));
+			}
+		}
+		require(actual.size() == expected.size(), "Unexpected shapeless output count");
+		for (int i = 0; i < expected.size(); i++) {
+			require(ItemStack.areEqual(expected.get(i), actual.get(i)), "Shapeless result or remainder differs from native crafting");
+		}
+	}
+
 	private static void forgeBasinCrafting(ServerWorld world) throws ReflectiveOperationException {
 		BlockPos pos = world.getSpawnPos().up(12);
 		world.setBlockState(pos, Registries.BLOCK.get(new Identifier("create", "basin")).getDefaultState());
@@ -275,6 +330,50 @@ public final class ReleaseTests implements ModInitializer {
 		var results = inventoryContents(output).stream().map(stack -> stack.writeNbt(new NbtCompound())).toList();
 		require(results.size() == 2 && results.contains(filled.writeNbt(new NbtCompound()))
 				&& results.contains(remainder.writeNbt(new NbtCompound())), "Basin did not preserve the exact pouring result and remainder");
+
+		BlockPos sidePos = pos.east(4);
+		BlockPos destination = sidePos.down().east();
+		var state = basin.getCachedState();
+		var facing = (DirectionProperty) state.getBlock().getClass().getField("FACING").get(null);
+		world.setBlockState(destination, Blocks.AIR.getDefaultState());
+		world.setBlockState(sidePos, state.with(facing, Direction.EAST));
+		var side = world.getBlockEntity(sidePos);
+		require(side != null && side.getCachedState().get(facing) == Direction.EAST, "Side output fixture did not load");
+		Object sideInput = basinClass.getMethod("getInputInventory").invoke(side);
+		Object sideOutput = basinClass.getMethod("getOutputInventory").invoke(side);
+		setInput.invoke(sideInput, 0, source.copy());
+		setInput.invoke(sideInput, 1, syringe.copy());
+		var before = basinInventoryState(sideInput, sideOutput);
+		require(!(boolean) match.invoke(null, side, pour) && !(boolean) apply.invoke(null, side, pour)
+				&& before.equals(basinInventoryState(sideInput, sideOutput)) && overflow(side).isEmpty(),
+				"Basin consumed inputs or queued items without a side destination");
+
+		world.setBlockState(destination, Blocks.BARREL.getDefaultState());
+		Inventory barrel = (Inventory) world.getBlockEntity(destination);
+		for (int slot = 0; slot < barrel.size(); slot++) {
+			barrel.setStack(slot, new ItemStack(Items.COBBLESTONE, 64));
+		}
+		require((boolean) match.invoke(null, side, pour) && (boolean) simulate.invoke(null, side, pour, true)
+				&& before.equals(basinInventoryState(sideInput, sideOutput)) && overflow(side).isEmpty(),
+				"Side admission mutated the inventories or buffer during simulation");
+		require((boolean) apply.invoke(null, side, pour) && inventoryContents(sideInput).isEmpty()
+				&& inventoryContents(sideOutput).isEmpty() && results.equals(overflow(side)),
+				"Side output did not enqueue the complete result and remainder");
+		var flush = basinClass.getDeclaredMethod("tryClearingSpoutputOverflow");
+		flush.setAccessible(true);
+		flush.invoke(side);
+		require(results.equals(overflow(side)) && !(boolean) basinClass.getMethod("canContinueProcessing").invoke(side),
+				"Blocked destination lost the queued batch or cleared backpressure");
+		barrel.clear();
+		flush.invoke(side);
+		require(overflow(side).isEmpty() && barrel.getStack(0).writeNbt(new NbtCompound()).equals(results.get(0))
+				&& barrel.getStack(1).writeNbt(new NbtCompound()).equals(results.get(1)),
+				"Side destination did not receive the exact queued stacks");
+	}
+
+	private static List<NbtCompound> overflow(BlockEntity basin) {
+		return basin.createNbt().getList("Overflow", NbtElement.COMPOUND_TYPE).stream()
+				.map(tag -> (NbtCompound) tag).toList();
 	}
 
 	private static List<NbtCompound> basinInventoryState(Object input, Object output) throws ReflectiveOperationException {
