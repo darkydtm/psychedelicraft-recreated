@@ -88,6 +88,15 @@ public record ItemFluids(SimpleFluid fluid, int amount, Map<String, Integer> att
         return FluidVariant.of(fluid().getPhysical().getStandingFluid(), ComponentChanges.builder().add(PSComponents.FLUIDS, this).build());
     }
 
+	public FluidVariant toTransferVariant() {
+		if (isEmpty()) {
+			return FluidVariant.blank();
+		}
+		Fluid physical = fluid().getPhysical().getStandingFluid();
+		return attributes.isEmpty() ? FluidVariant.of(physical)
+				: FluidVariant.of(physical, ComponentChanges.builder().add(PSComponents.FLUIDS, ofAmount(1)).build());
+	}
+
     public static ItemFluids create(SimpleFluid fluid, int amount, Map<String, Integer> attributes) {
         if (fluid.isEmpty() || amount <= 0) {
             return EMPTY;

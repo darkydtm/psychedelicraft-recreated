@@ -3,7 +3,9 @@ package ivorius.psychedelicraft.fluid.container;
 import ivorius.psychedelicraft.item.component.ItemFluids;
 import ivorius.psychedelicraft.util.NbtSerialisable;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant;
+import net.fabricmc.fabric.api.transfer.v1.storage.StoragePreconditions;
 import net.fabricmc.fabric.api.transfer.v1.transaction.TransactionContext;
+import net.fabricmc.fabric.api.transfer.v1.transaction.base.SnapshotParticipant;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
@@ -24,6 +26,7 @@ public class Resovoir implements NbtSerialisable, VariantMarshal.FabricResovoir 
     private final int capacity;
 
     private final ChangeListener changeCallback;
+	private final FluidTransfer transfer = new FluidTransfer();
 
     public Resovoir(int capacity, ChangeListener changeCallback) {
         this(capacity, changeCallback, ItemFluids.EMPTY);
@@ -114,41 +117,65 @@ public class Resovoir implements NbtSerialisable, VariantMarshal.FabricResovoir 
         return transferred;
     }
 
-    @Override
-    public long insert(FluidVariant resource, long maxAmount, TransactionContext transaction) {
-        ItemFluids fluids = ItemFluids.of(resource, (int)maxAmount);
-        if (resource.isBlank() || !fluids.canCombine(this.fluids)) {
-            return 0;
-        }
+	@Override
+	public long insert(FluidVariant resource, long maxAmount, TransactionContext transaction) {
+		StoragePreconditions.notBlankNotNegative(resource, maxAmount);
+		int accepted = (int)Math.min(maxAmount, Math.max(0, capacity - fluids.amount()));
+		if (accepted == 0 || (!fluids.isEmpty() && !resource.equals(getResource()))) {
+			return 0;
+		}
+		ItemFluids incoming = ItemFluids.of(resource, accepted);
+		if (!resource.equals(incoming.toTransferVariant())) {
+			return 0;
+		}
+		transfer.updateContents(incoming.ofAmount(fluids.amount() + accepted), transaction);
+		return accepted;
+	}
 
-        int accepted = (int)Math.min(fluids.amount() - capacity, maxAmount);
-        transaction.addCloseCallback((sender, result) -> {
-            if (result.wasCommitted()) {
-                this.fluids = fluids.ofAmount(this.fluids.amount() + accepted);
-                changeCallback.onLevelChange(this, accepted);
-            }
-        });
-        return accepted;
-    }
+	@Override
+	public long extract(FluidVariant resource, long maxAmount, TransactionContext transaction) {
+		StoragePreconditions.notBlankNotNegative(resource, maxAmount);
+		int provided = (int)Math.min(maxAmount, fluids.amount());
+		if (provided == 0 || !resource.equals(getResource())) {
+			return 0;
+		}
+		transfer.updateContents(fluids.ofAmount(fluids.amount() - provided), transaction);
+		return provided;
+	}
 
-    @Override
-    public long extract(FluidVariant resource, long maxAmount, TransactionContext transaction) {
-        if (maxAmount <= 0 || this.fluids.isEmpty()) {
-            return 0;
-        }
-        ItemFluids fluids = ItemFluids.of(resource, (int)maxAmount);
-        if (!fluids.canCombine(this.fluids)) {
-            return 0;
-        }
-        int provided = (int)Math.min(maxAmount, this.fluids.amount());
-        transaction.addCloseCallback((sender, result) -> {
-            if (result.wasCommitted()) {
-                this.fluids = this.fluids.ofAmount(this.fluids.amount() - provided);
-                changeCallback.onLevelChange(this, -provided);
-            }
-        });
-        return provided;
-    }
+	private record Snapshot(ItemFluids contents, ItemFluids beforeTransfer) { }
+
+	private final class FluidTransfer extends SnapshotParticipant<Snapshot> {
+		private ItemFluids beforeTransfer;
+
+		private void updateContents(ItemFluids updated, TransactionContext transaction) {
+			updateSnapshots(transaction);
+			if (beforeTransfer == null) {
+				beforeTransfer = fluids;
+			}
+			fluids = updated;
+		}
+
+		@Override
+		protected Snapshot createSnapshot() {
+			return new Snapshot(fluids, beforeTransfer);
+		}
+
+		@Override
+		protected void readSnapshot(Snapshot snapshot) {
+			fluids = snapshot.contents();
+			beforeTransfer = snapshot.beforeTransfer();
+		}
+
+		@Override
+		protected void onFinalCommit() {
+			ItemFluids previous = beforeTransfer;
+			beforeTransfer = null;
+			if (!fluids.equals(previous)) {
+				changeCallback.onLevelChange(Resovoir.this, fluids.amount() - previous.amount());
+			}
+		}
+	}
 
     public void clear() {
         int amount = fluids.amount();
