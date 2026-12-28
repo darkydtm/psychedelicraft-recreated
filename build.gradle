@@ -115,6 +115,8 @@ dependencies {
 	}
 	compileOnly 'io.github.llamalad7:mixinextras-common:0.4.1'
 	if (withCreate) {
+		runtimeOnly 'net.fabricmc:sponge-mixin:0.16.3+mixin.0.8.7'
+		runtimeOnly 'io.github.llamalad7:mixinextras-fabric:0.4.1'
 		modLocalRuntime(createDependency) {
 			exclude group: 'net.fabricmc', module: 'fabric-loader'
 			exclude group: 'net.fabricmc.fabric-api'
