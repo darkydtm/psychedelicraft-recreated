@@ -10,6 +10,7 @@
 	},
 	"mixins": [
 		"MixinBasinRecipe",
+		"forge.MixinBasinBlockEntity",
 		"MixinMechanicalCrafterBlockEntity",
 		"MixinRecipeGridHandler"
 	]

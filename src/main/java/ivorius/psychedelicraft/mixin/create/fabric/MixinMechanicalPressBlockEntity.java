@@ -1,7 +1,7 @@
 package ivorius.psychedelicraft.mixin.create.fabric;
 
 import com.simibubi.create.content.kinetics.press.MechanicalPressBlockEntity;
-import ivorius.psychedelicraft.compat.create.fabric.BasinCrafting;
+import ivorius.psychedelicraft.compat.create.BasinCrafting;
 import ivorius.psychedelicraft.recipe.FluidAwareShapelessRecipe;
 import net.minecraft.recipe.Recipe;
 import org.spongepowered.asm.mixin.Mixin;

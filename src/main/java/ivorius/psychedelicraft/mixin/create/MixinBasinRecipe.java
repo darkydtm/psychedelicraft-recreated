@@ -2,6 +2,7 @@ package ivorius.psychedelicraft.mixin.create;
 
 import com.simibubi.create.content.processing.basin.BasinBlockEntity;
 import com.simibubi.create.content.processing.basin.BasinRecipe;
+import ivorius.psychedelicraft.compat.create.BasinCrafting.ForgeTransfer;
 import ivorius.psychedelicraft.compat.create.CreateMixinPlugin;
 import ivorius.psychedelicraft.compat.create.MechanicalCraftingRemainders;
 import ivorius.psychedelicraft.compat.create.fabric.BasinCrafting;
@@ -31,9 +32,13 @@ abstract class MixinBasinRecipe {
 	@Unique
 	private static void psychedelicraft$applyCustom(BasinBlockEntity basin, Recipe<?> recipe, boolean simulate, CallbackInfoReturnable<Boolean> cir) {
 		if (recipe instanceof CraftingRecipe crafting && MechanicalCraftingRemainders.handles(recipe)) {
-			// bypass preview outputs and non-transactional insertion on forge
-			cir.setReturnValue(!(recipe instanceof BottleRecipe) && CreateMixinPlugin.isFabricCreate()
-					&& BasinCrafting.apply(basin, crafting, simulate));
+			if (recipe instanceof BottleRecipe) {
+				cir.setReturnValue(false);
+			} else if (CreateMixinPlugin.isFabricCreate()) {
+				cir.setReturnValue(BasinCrafting.apply(basin, crafting, simulate));
+			} else {
+				cir.setReturnValue(basin instanceof ForgeTransfer forge && forge.psychedelicraft$craft(crafting, simulate));
+			}
 		}
 	}
 }
