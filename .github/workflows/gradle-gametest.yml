@@ -8,7 +8,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [standalone, create]
+        profile: [standalone, create, create-baseline]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -20,10 +20,14 @@ jobs:
       - name: Run game tests
         run: |
           args=()
-          if [[ '${{ matrix.profile }}' == create ]]; then
+          if [[ '${{ matrix.profile }}' != standalone ]]; then
             args+=(-PwithCreate)
           fi
-          ./gradlew "${args[@]}" runGameTest
+          if [[ '${{ matrix.profile }}' == create-baseline ]]; then
+            export JAVA_TOOL_OPTIONS=-Dfabric.debug.disableModIds=psychedelicraft,psychedelicraft_gametest
+          fi
+          result=0
+          ./gradlew "${args[@]}" runGameTest || result=$?
           python3 - <<'PY'
           from pathlib import Path
           from xml.etree import ElementTree
@@ -32,6 +36,11 @@ jobs:
           assert report.is_file(), 'Missing game test report'
           tests = list(ElementTree.parse(report).iter('testcase'))
           assert tests, 'No game tests executed'
+          for test in tests:
+              for tag in ('failure', 'error', 'skipped'):
+                  for issue in test.findall(tag):
+                      print(test.attrib, tag, issue.attrib, issue.text)
           assert not any(test.find(tag) is not None for test in tests for tag in ('failure', 'error', 'skipped')), 'Unsuccessful game tests'
           print(f'{len(tests)} game tests passed')
           PY
+          exit "$result"
