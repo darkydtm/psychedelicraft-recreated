@@ -7,6 +7,11 @@ import io.github.fabricators_of_create.porting_lib.fluids.FluidStack;
 import ivorius.psychedelicraft.fluid.FluidVolumes;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant;
 import com.simibubi.create.content.kinetics.crafter.MechanicalCrafterBlockEntity;
+import com.simibubi.create.content.kinetics.fan.processing.AllFanProcessingTypes;
+import ivorius.psychedelicraft.fluid.container.MutableFluidContainer;
+import ivorius.psychedelicraft.recipe.SmeltingFluidRecipe;
+import net.minecraft.inventory.SimpleInventory;
+import net.minecraft.util.Identifier;
 import com.simibubi.create.content.processing.basin.BasinBlock;
 import com.simibubi.create.content.processing.basin.BasinBlockEntity;
 import com.simibubi.create.content.processing.basin.BasinRecipe;
@@ -31,6 +36,20 @@ import java.util.ArrayList;
 import java.util.List;
 
 final class CreateTests {
+	static void fanProcessing(TestContext context) {
+		var world = context.getWorld();
+		ItemStack coffee = MutableFluidContainer.of(new ItemStack(PSItems.STONE_CUP))
+				.withFluid(PSFluids.COFFEE).withLevel(200).withAttributes(CompatibilityTests.attributes()).asStack();
+		var recipe = (SmeltingFluidRecipe) world.getRecipeManager().get(new Identifier("psychedelicraft", "hot_coffee")).orElseThrow();
+		var inventory = new SimpleInventory(coffee.copy());
+		context.assertTrue(recipe.matches(inventory, world), "Native coffee recipe did not match");
+		ItemStack expected = recipe.craft(inventory, world.getRegistryManager());
+		var blasting = new AllFanProcessingTypes.BlastingType();
+		context.assertTrue(blasting.canProcess(coffee, world), "Fan did not discover coffee recipe");
+		var results = blasting.process(coffee, world);
+		context.assertTrue(results != null && results.size() == 1 && ItemStack.areEqual(results.get(0), expected), "Fan output differed from native smelting");
+	}
+
 	static void vesselTransfer(TestContext context) {
 		checkVessel(context, new ItemStack(PSItems.STONE_CUP), FluidVolumes.CUP);
 		checkVessel(context, new ItemStack(Items.GLASS_BOTTLE), FluidVolumes.GLASS_BOTTLE);
@@ -148,6 +167,16 @@ final class CreateTests {
 		Storage<ItemVariant> inventory = basin.getItemStorage(null);
 		CraftingRecipe recipe = CompatibilityTests.recipe(context, path);
 		List<ItemStack> before = contents(inventory);
+		BlockPos mixerPos = pos.up(2);
+		context.setBlockState(mixerPos, AllBlocks.MECHANICAL_MIXER.get());
+		var mixer = context.getBlockEntity(mixerPos);
+		try {
+			var lookup = mixer.getClass().getDeclaredMethod("getMatchingRecipes");
+			lookup.setAccessible(true);
+			context.assertTrue(((List<?>) lookup.invoke(mixer)).contains(recipe), "Mixer did not discover " + path);
+		} catch (ReflectiveOperationException e) {
+			throw new IllegalStateException("Could not inspect mixer recipe discovery", e);
+		}
 		context.assertTrue(BasinRecipe.match(basin, recipe), "Basin did not match " + path);
 		assertUnchanged(context, before, inventory);
 		context.assertTrue(BasinRecipe.apply(basin, recipe), "Basin did not apply " + path);

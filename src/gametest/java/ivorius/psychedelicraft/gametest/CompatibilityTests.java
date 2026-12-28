@@ -180,6 +180,14 @@ public class CompatibilityTests implements FabricGameTest {
 	}
 
 	@GameTest(templateName = EMPTY_STRUCTURE)
+	public void fanProcessing(TestContext context) {
+		if (FabricLoader.getInstance().isModLoaded("create")) {
+			CreateTests.fanProcessing(context);
+		}
+		context.complete();
+	}
+
+	@GameTest(templateName = EMPTY_STRUCTURE)
 	public void vesselTransfer(TestContext context) {
 		if (FabricLoader.getInstance().isModLoaded("create")) {
 			CreateTests.vesselTransfer(context);

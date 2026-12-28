@@ -27,17 +27,27 @@ jobs:
             export JAVA_TOOL_OPTIONS=-Dfabric.debug.disableModIds=psychedelicraft,psychedelicraft_gametest
           fi
           result=0
-          ./gradlew "${args[@]}" runGameTest || result=$?
+          ./gradlew "${args[@]}" remapJar runGameTest || result=$?
           python3 - '${{ matrix.profile }}' "$result" <<'PY'
+          import json
           import sys
           from pathlib import Path
           from xml.etree import ElementTree
+          from zipfile import ZipFile
 
           profile, result = sys.argv[1:]
+          jars = [p for p in Path('build/libs').glob('*.jar') if not p.name.endswith('-sources.jar')]
+          assert len(jars) == 1, 'Expected one remapped mod jar'
+          with ZipFile(jars[0]) as jar:
+              metadata = json.loads(jar.read('fabric.mod.json'))
+              assert metadata['id'] == 'psychedelicraft' and 'create' not in metadata['depends']
+              assert not any(name.startswith(('com/simibubi/create/', 'ivorius/psychedelicraft/gametest/')) for name in jar.namelist())
+              assert 'psychedelicraft.create.mixin.json' in jar.namelist()
+              assert not any('create-fabric' in entry['file'] for entry in metadata.get('jars', []))
           report = Path('build/gametest.xml')
           assert report.is_file(), 'Missing game test report'
           tests = list(ElementTree.parse(report).iter('testcase'))
-          expected_counts = {'standalone': 7, 'create': 67, 'create-baseline': 60}
+          expected_counts = {'standalone': 8, 'create': 68, 'create-baseline': 60}
           assert len(tests) == expected_counts[profile], 'Unexpected game test count'
           # These two failures also reproduce with both Psychedelicraft mods disabled.
           upstream = {
