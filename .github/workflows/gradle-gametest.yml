@@ -67,3 +67,12 @@ jobs:
           assert int(result) == (1 if failures else 0), 'Unexpected Gradle exit status'
           print(f'{len(tests) - len(failures)} game tests passed; {len(failures)} known upstream failures')
           PY
+      - uses: actions/upload-artifact@v4
+        if: matrix.profile == 'standalone' && github.event_name == 'push'
+        with:
+          name: psychedelicraft-fabric-1.20.1
+          path: |
+            build/libs/*.jar
+            !build/libs/*-sources.jar
+          if-no-files-found: error
+          retention-days: 7
