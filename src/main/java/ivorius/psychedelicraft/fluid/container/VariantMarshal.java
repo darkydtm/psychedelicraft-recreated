@@ -8,18 +8,20 @@ import com.google.common.base.Suppliers;
 import ivorius.psychedelicraft.fluid.FluidVolumes;
 import ivorius.psychedelicraft.fluid.SimpleFluid;
 import ivorius.psychedelicraft.fluid.physical.PlacedFluid;
+import ivorius.psychedelicraft.item.FlaskItem;
+import ivorius.psychedelicraft.item.PSItems;
 import net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext;
+import net.fabricmc.fabric.api.transfer.v1.fluid.FluidConstants;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant;
-import net.fabricmc.fabric.api.transfer.v1.fluid.base.FullItemFluidStorage;
 import net.fabricmc.fabric.api.transfer.v1.item.ItemVariant;
 import net.fabricmc.fabric.api.transfer.v1.storage.Storage;
+import net.fabricmc.fabric.api.transfer.v1.storage.StoragePreconditions;
 import net.fabricmc.fabric.api.transfer.v1.storage.StorageView;
 import net.fabricmc.fabric.api.transfer.v1.storage.base.InsertionOnlyStorage;
 import net.fabricmc.fabric.api.transfer.v1.storage.base.SingleSlotStorage;
 import net.fabricmc.fabric.api.transfer.v1.transaction.Transaction;
 import net.fabricmc.fabric.api.transfer.v1.transaction.TransactionContext;
-import net.minecraft.inventory.Inventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
@@ -29,46 +31,57 @@ import net.minecraft.nbt.NbtCompound;
  * Interop layer with Fabric's "experimental" transfer api.
  */
 public final class VariantMarshal {
+	private static final long DROPLETS_PER_LEVEL = FluidConstants.BUCKET / FluidVolumes.BUCKET;
+
     static void bootstrap() {
-        FluidStorage.GENERAL_COMBINED_PROVIDER.register(context -> {
-            if (context.getItemVariant().getItem() instanceof FluidContainer container) {
-                MutableFluidContainer contents = MutableFluidContainer.of(context.getItemVariant().toStack());
-                if (!contents.isEmpty()) {
-                    return new FullItemFluidStorage(context, v -> ItemVariant.of(container.asEmpty()), packFluid(contents), contents.getLevel());
-                }
-            }
-            return null;
-        });
-        FluidStorage.combinedItemApiProvider(Items.BUCKET).register(context -> {
-            return new InsertionOnlyStorage<>() {
-                @Override
-                public long insert(FluidVariant resource, long maxAmount, TransactionContext transaction) {
-                    if (resource.getFluid() instanceof PlacedFluid) {
-                        ItemStack stack = VariantMarshal.unpackFluid(context.getItemVariant(), resource, FluidVolumes.BUCKET).asStack();
-
-                        if (context.exchange(ItemVariant.of(stack), 1, transaction) == 1) {
-                            return FluidVolumes.BUCKET;
-                        }
-                    }
-                    return 0;
-                }
-            };
-        });
+		FluidStorage.GENERAL_COMBINED_PROVIDER.register(context -> {
+			if (context.getItemVariant().getItem() instanceof FluidContainer container) {
+				ItemFluidStorage storage = new ItemFluidStorage(context, container, container instanceof FlaskItem);
+				if (storage.supportsInsertion() || !storage.isResourceBlank()) {
+					return storage;
+				}
+			}
+			return null;
+		});
+		FluidStorage.combinedItemApiProvider(Items.BUCKET).register(context -> new InsertionOnlyStorage<>() {
+			@Override
+			public long insert(FluidVariant resource, long maxAmount, TransactionContext transaction) {
+				StoragePreconditions.notBlankNotNegative(resource, maxAmount);
+				if (maxAmount < FluidConstants.BUCKET || !context.getItemVariant().isOf(Items.BUCKET)
+						|| !(resource.getFluid() instanceof PlacedFluid placed) || placed.getType().isEmpty()) {
+					return 0;
+				}
+				MutableFluidContainer contents = PSItems.FILLED_BUCKET.toMutable(context.getItemVariant().toStack());
+				ItemStack filled = setFluid(contents, resource, FluidVolumes.BUCKET).asStack();
+				return context.exchange(ItemVariant.of(filled), 1, transaction) == 1 ? FluidConstants.BUCKET : 0;
+			}
+		});
     }
 
-    public static FluidVariant packFluid(MutableFluidContainer contents) {
-        return FluidVariant.of(contents.getFluid().getPhysical().getStandingFluid(), contents.getAttributes().copy());
-    }
+	public static FluidVariant packFluid(MutableFluidContainer contents) {
+		return contents.isEmpty() ? FluidVariant.blank()
+				: FluidVariant.of(contents.getFluid().getPhysical().getStandingFluid(), contents.getVariantAttributes());
+	}
+
+	static long toDroplets(int levels) {
+		return levels * DROPLETS_PER_LEVEL;
+	}
+
+	static int toLevels(long droplets, int limit) {
+		return (int)Math.min(droplets / DROPLETS_PER_LEVEL, Math.max(0, limit));
+	}
+
+	static MutableFluidContainer setFluid(MutableFluidContainer contents, FluidVariant resource, int level) {
+		return contents.withFluid(SimpleFluid.forVanilla(resource.getFluid())).withLevel(level).withVariantAttributes(resource.getNbt());
+	}
 
     public static MutableFluidContainer unpackFluid(ItemVariant container, FluidVariant contents, long level) {
         return unpackFluid(container.toStack(), contents, level);
     }
 
     public static MutableFluidContainer unpackFluid(ItemStack container, FluidVariant contents, long level) {
-        return MutableFluidContainer.of(container)
-            .withFluid(SimpleFluid.forVanilla(contents.getFluid()))
-            .withLevel((int)level)
-            .withAttributes(contents.copyNbt());
+		MutableFluidContainer result = MutableFluidContainer.of(container);
+		return setFluid(result, contents, (int)Math.max(0, Math.min(level, result.getCapacity())));
     }
 
     public static Optional<ViewBasedFluidContainer> probeContents(ItemStack stack) {
@@ -187,54 +200,77 @@ public final class VariantMarshal {
         }
     }
 
-    public interface StorageMarshal extends Inventory, SingleSlotStorage<FluidVariant>, FluidStore {
-        @Override
-        default boolean isEmpty() {
-            return getContents().isEmpty();
-        }
+	private record ItemFluidStorage(ContainerItemContext context, FluidContainer container, boolean refillable) implements SingleSlotStorage<FluidVariant> {
+		private boolean hasContainer() {
+			return context.getItemVariant().isOf(container.asItem());
+		}
 
-        @Override
-        default long insert(FluidVariant resource, long maxAmount, TransactionContext transaction) {
-            SimpleFluid fluid = SimpleFluid.forVanilla(resource.getFluid());
+		private MutableFluidContainer getContents() {
+			return container.toMutable(context.getItemVariant().toStack());
+		}
 
-            if (!isEmpty() && fluid != getContents().getFluid()) {
-                return 0;
-            }
+		@Override
+		public boolean supportsInsertion() {
+			return refillable;
+		}
 
-            MutableFluidContainer inputContainer = VariantMarshal.unpackFluid(ItemVariant.of(Items.STONE), resource, maxAmount);
-            deposit((int)maxAmount, inputContainer, null);
-            return maxAmount - inputContainer.getLevel();
-        }
+		@Override
+		public long insert(FluidVariant resource, long maxAmount, TransactionContext transaction) {
+			StoragePreconditions.notBlankNotNegative(resource, maxAmount);
+			if (!refillable || !hasContainer()) {
+				return 0;
+			}
+			MutableFluidContainer contents = getContents();
+			int amount = toLevels(maxAmount, contents.getCapacity() - contents.getLevel());
+			if (amount == 0 || (!contents.isEmpty() && !resource.equals(packFluid(contents)))) {
+				return 0;
+			}
+			setFluid(contents, resource, contents.getLevel() + amount);
+			return resource.equals(packFluid(contents)) ? exchange(contents, amount, transaction) : 0;
+		}
 
-        @Override
-        default long extract(FluidVariant resource, long maxAmount, TransactionContext transaction) {
-            if (SimpleFluid.forVanilla(resource.getFluid()) != getContents().getFluid()) {
-                return 0;
-            }
+		@Override
+		public long extract(FluidVariant resource, long maxAmount, TransactionContext transaction) {
+			StoragePreconditions.notBlankNotNegative(resource, maxAmount);
+			if (!hasContainer()) {
+				return 0;
+			}
+			MutableFluidContainer contents = getContents();
+			int amount = toLevels(maxAmount, contents.getLevel());
+			return amount > 0 && (refillable || amount == contents.getLevel()) && resource.equals(packFluid(contents))
+					? exchange(contents.decrement(amount), amount, transaction) : 0;
+		}
 
-            MutableFluidContainer outputContainer = FluidContainer.UNLIMITED.toMutable(Items.STONE.getDefaultStack());
-            drain((int)maxAmount, outputContainer, null);
-            return outputContainer.getLevel();
-        }
+		private long exchange(MutableFluidContainer contents, int amount, TransactionContext transaction) {
+			ItemStack updated = contents.asStack();
+			if (contents.isEmpty()) {
+				NbtCompound tag = context.getItemVariant().copyNbt();
+				if (tag != null) {
+					tag.remove("fluid");
+					updated.setNbt(tag.isEmpty() ? null : tag);
+				}
+			}
+			return context.exchange(ItemVariant.of(updated), 1, transaction) == 1 ? toDroplets(amount) : 0;
+		}
 
-        @Override
-        default boolean isResourceBlank() {
-            return isEmpty();
-        }
+		@Override
+		public boolean isResourceBlank() {
+			return getResource().isBlank();
+		}
 
-        @Override
-        default FluidVariant getResource() {
-            return packFluid(getContents());
-        }
+		@Override
+		public FluidVariant getResource() {
+			return hasContainer() ? packFluid(getContents()) : FluidVariant.blank();
+		}
 
-        @Override
-        default long getAmount() {
-            return getLevel();
-        }
+		@Override
+		public long getAmount() {
+			return hasContainer() ? toDroplets(getContents().getLevel()) : 0;
+		}
 
-        @Override
-        default long getCapacity() {
-            return getContents().getCapacity();
-        }
-    }
+		@Override
+		public long getCapacity() {
+			return refillable ? toDroplets(container.getMaxCapacity()) : getAmount();
+		}
+	}
 }

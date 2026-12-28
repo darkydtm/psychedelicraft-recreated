@@ -266,7 +266,7 @@ public class FlaskBlockEntity extends SyncedBlockEntity
 
     @Override
     public Storage<FluidVariant> getFluidStorage(Direction side) {
-        return getTankOnSide(side);
+		return getTankOnSide(side).getFluidStorage();
     }
 
     class IoInventory extends SimpleInventory {
