@@ -62,6 +62,9 @@ def compare(original, candidate):
 		original_paths, candidate_paths = resources(base), resources(mod)
 		missing = sorted(original_paths - candidate_paths)
 		require(not missing, 'Missing release resources:\n' + '\n'.join(missing))
+		added_recipes = sorted(path for path in candidate_paths - original_paths
+			if path.startswith('data/') and path.split('/')[2:3] == ['recipes'] and path.endswith('.json'))
+		require(not added_recipes, 'Unexpected new recipes:\n' + '\n'.join(added_recipes))
 		changed = []
 		for path in sorted(original_paths):
 			a, b = base.read(path), mod.read(path)
