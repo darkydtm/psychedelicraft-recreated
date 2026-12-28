@@ -20,6 +20,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.lang.invoke.MethodHandles;
+import java.util.Arrays;
 import java.util.List;
 
 @Mixin(value = BasinBlockEntity.class, remap = false)
@@ -56,7 +57,7 @@ abstract class MixinBasinBlockEntity implements BasinCrafting.ForgeTransfer {
 	private boolean psychedelicraft$transfer(BasinBlockEntity basin, SmartInventory input, ItemStack[] before,
 			BlockState state, List<Input> selected, List<ItemStack> outputs, boolean simulate) {
 		try {
-			ItemStack[] next = before.clone();
+			ItemStack[] next = Arrays.copyOf(before, before.length);
 			for (Input entry : selected) {
 				int slot = entry.slot();
 				if (next[slot].isEmpty() || before[slot].getCount() != entry.amount()
