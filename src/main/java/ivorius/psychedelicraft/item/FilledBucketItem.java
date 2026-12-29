@@ -81,7 +81,7 @@ public class FilledBucketItem extends Item implements FluidContainer {
         SimpleFluid fluid = getFluid(stack);
 
         if (!fluid.isEmpty()) {
-            return Text.translatable("%s %s", fluid.getName(stack), Items.BUCKET.getName(stack));
+			return Text.translatable("psychedelicraft.container.filled", fluid.getName(stack), Items.BUCKET.getName(stack));
         }
 
         return Items.BUCKET.getName(stack);

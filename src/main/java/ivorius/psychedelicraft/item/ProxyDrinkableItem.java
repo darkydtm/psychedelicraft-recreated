@@ -31,7 +31,7 @@ public class ProxyDrinkableItem extends DrinkableItem {
         SimpleFluid fluid = getFluid(stack);
 
         if (!fluid.isEmpty()) {
-            return Text.translatable("%s %s", fluid.getName(stack), basis.getName(stack));
+			return Text.translatable("psychedelicraft.container.filled", fluid.getName(stack), basis.getName(stack));
         }
 
         return basis.getName(stack);

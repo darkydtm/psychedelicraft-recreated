@@ -241,20 +241,20 @@ public class AlcoholicFluid extends DrugFluid implements Processable {
         }
         if (tank.getProcessType() == ProcessType.DISTILL) {
             if (FERMENTATION.get(stack) == 0) {
-                tooltip.add(Text.translatable("* Must be fermented").formatted(Formatting.RED, Formatting.ITALIC));
+				tooltip.add(Text.translatable("psychedelicraft.alcohol.requirement.must_be_fermented").formatted(Formatting.RED, Formatting.ITALIC));
             } else {
-                tooltip.add(Text.translatable("* Is fermented").formatted(Formatting.GRAY));
+				tooltip.add(Text.translatable("psychedelicraft.alcohol.requirement.is_fermented").formatted(Formatting.GRAY));
             }
             if (MATURATION.get(stack) > 0) {
-                tooltip.add(Text.translatable("* Must be unmatured").formatted(Formatting.RED, Formatting.ITALIC));
+				tooltip.add(Text.translatable("psychedelicraft.alcohol.requirement.must_be_unmatured").formatted(Formatting.RED, Formatting.ITALIC));
             } else {
-                tooltip.add(Text.translatable("* Is unmatured").formatted(Formatting.GRAY));
+				tooltip.add(Text.translatable("psychedelicraft.alcohol.requirement.is_unmatured").formatted(Formatting.GRAY));
             }
         } else if (tank.getProcessType() == ProcessType.MATURE) {
             if (FERMENTATION.get(stack) == 0) {
-                tooltip.add(Text.translatable("* Must be fermented").formatted(Formatting.GRAY));
+				tooltip.add(Text.translatable("psychedelicraft.alcohol.requirement.must_be_fermented").formatted(Formatting.GRAY));
             } else {
-                tooltip.add(Text.translatable("* Is fermented").formatted(Formatting.RED, Formatting.ITALIC));
+				tooltip.add(Text.translatable("psychedelicraft.alcohol.requirement.is_fermented").formatted(Formatting.RED, Formatting.ITALIC));
             }
         }
     }

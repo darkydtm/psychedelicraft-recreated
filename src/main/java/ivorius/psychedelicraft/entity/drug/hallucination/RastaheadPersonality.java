@@ -10,40 +10,55 @@ import net.minecraft.util.math.random.Random;
 import java.util.function.Consumer;
 
 public class RastaheadPersonality implements Personality {
-    private static final String[][] RANDOM_STATEMENTS = {
-            {"Did you ever notice, like...", "Sorry, I forgot what I was trying to say"},
-            {"Want another joint? I got so many, like, 2 or 3 more..."},
-            {"Duuuude...", "DuuuuuuuuuuuuuuuuuuDe!", "DuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuDe!", "Yo dudeliodude!"},
-            {"Woah, like, woah", "That's, like, so, rad, dude"},
-            {"You know what would go excellently with this?", "DIRT"},
-            {"Like, hear me out","Just this once","Come on, come oon"},
-            {"I am SO high right now","Look at me flyyyyy..."},
-            {"OoOoOOowOoOoOo", "SpooOoOoOoOky floating Head"},
-            {"Creeper!"},
-            {"Behind you"},
-            {"Get him"},
-            {"Ahahahahaaaa"},
-            {"My minds is, like, so opened right now", "I'm like a can of beans","If you... yknow..Used a can opener on me","I'm like. My mind is like an opened can of beans","Like a can of beans you opened"},
-            {"You not gonna eat my beans, are you?"},
-            {"Don't look now, but I think this guy's a little bit sus"},
-            {"It's aaaaalll natural, babey"}
-    };
+	private static final String[][] RANDOM_STATEMENTS = {
+		{"dialogue.psychedelicraft.reggie.wondering", "dialogue.psychedelicraft.reggie.forgot_what_to_say"},
+		{"dialogue.psychedelicraft.reggie.another_joint"},
+		{
+			"dialogue.psychedelicraft.reggie.dude_drawn_out",
+			"dialogue.psychedelicraft.reggie.dude_long",
+			"dialogue.psychedelicraft.reggie.dude_longer",
+			"dialogue.psychedelicraft.reggie.yo_dudeliodude"
+		},
+		{"dialogue.psychedelicraft.reggie.woah", "dialogue.psychedelicraft.reggie.rad"},
+		{"dialogue.psychedelicraft.reggie.goes_with_this", "dialogue.psychedelicraft.reggie.dirt"},
+		{
+			"dialogue.psychedelicraft.reggie.hear_me_out",
+			"dialogue.psychedelicraft.reggie.just_this_once",
+			"dialogue.psychedelicraft.reggie.come_on"
+		},
+		{"dialogue.psychedelicraft.reggie.so_high", "dialogue.psychedelicraft.reggie.fly"},
+		{"dialogue.psychedelicraft.reggie.ghost_noise", "dialogue.psychedelicraft.reggie.spooky_head"},
+		{"dialogue.psychedelicraft.reggie.creeper"},
+		{"dialogue.psychedelicraft.reggie.behind_you"},
+		{"dialogue.psychedelicraft.reggie.get_him"},
+		{"dialogue.psychedelicraft.reggie.laughter"},
+		{
+			"dialogue.psychedelicraft.reggie.mind_open",
+			"dialogue.psychedelicraft.reggie.can_of_beans",
+			"dialogue.psychedelicraft.reggie.can_opener",
+			"dialogue.psychedelicraft.reggie.opened_mind",
+			"dialogue.psychedelicraft.reggie.opened_can"
+		},
+		{"dialogue.psychedelicraft.reggie.eat_my_beans"},
+		{"dialogue.psychedelicraft.reggie.a_little_bit_sus"},
+		{"dialogue.psychedelicraft.reggie.all_natural"}
+	};
 
-    private static final String[][] RESPONSES_TO_PLAYER = {
-            {"Haha, you're so right."},
-            {"Haha, he's so right."},
-            {"Yes."},
-            {"Great idea"},
-            {"Wooooooooah", "That's, like, dued", "Are you, like, a genie or something?"},
-            {"Wooooooah"},
-            {"My minds is, like, so opened right now"}
-    };
+	private static final String[][] RESPONSES_TO_PLAYER = {
+		{"dialogue.psychedelicraft.reggie.youre_so_right"},
+		{"dialogue.psychedelicraft.reggie.hes_so_right"},
+		{"dialogue.psychedelicraft.reggie.yes"},
+		{"dialogue.psychedelicraft.reggie.great_idea"},
+		{"dialogue.psychedelicraft.reggie.long_woah", "dialogue.psychedelicraft.reggie.like_dude", "dialogue.psychedelicraft.reggie.genie"},
+		{"dialogue.psychedelicraft.reggie.woah_reply"},
+		{"dialogue.psychedelicraft.reggie.mind_open"}
+	};
 
-    private static final String[][] RESPONSES_OTHER = {
-            {"Haha, he's so right."},
-            {"This guy, I like this guy"},
-            {"Don't look now, but I think this guy's a little sus"}
-    };
+	private static final String[][] RESPONSES_OTHER = {
+		{"dialogue.psychedelicraft.reggie.hes_so_right"},
+		{"dialogue.psychedelicraft.reggie.i_like_this_guy"},
+		{"dialogue.psychedelicraft.reggie.a_little_sus"}
+	};
 
     @Override
     public Text getName(Random random) {
@@ -53,7 +68,7 @@ public class RastaheadPersonality implements Personality {
     @Override
     public void supplyMessage(Random random, Consumer<Text> responseSender) {
         for (String line : RANDOM_STATEMENTS[random.nextInt(RANDOM_STATEMENTS.length)]) {
-            responseSender.accept(Text.literal(line));
+			responseSender.accept(Text.translatable(line));
         }
     }
 
@@ -62,12 +77,12 @@ public class RastaheadPersonality implements Personality {
         if (random.nextFloat() < 0.4f) {
             if (fromPlayer) {
                 for (String response : RESPONSES_TO_PLAYER[random.nextInt(RESPONSES_TO_PLAYER.length)]) {
-                    responseSender.accept(Text.literal(response));
+					responseSender.accept(Text.translatable(response));
                 }
 
             } else {
                 for (String response : RESPONSES_OTHER[random.nextInt(RESPONSES_OTHER.length)]) {
-                    responseSender.accept(Text.literal(response));
+					responseSender.accept(Text.translatable(response));
                 }
             }
         }

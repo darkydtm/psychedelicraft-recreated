@@ -34,7 +34,7 @@ public class DistilleryScreen extends FluidProcessingContraptionScreen<Distiller
     protected List<Text> getAdditionalTankText() {
         List<Text> text = super.getAdditionalTankText();
         if (handler.getBlockEntity().getCachedState().getOrEmpty(DistilleryBlock.FACING).orElse(Direction.UP) == Direction.UP) {
-            text.add(Text.literal("* Missing flask").formatted(Formatting.RED, Formatting.ITALIC));
+			text.add(Text.translatable("gui.psychedelicraft.distillery.missing_flask").formatted(Formatting.RED, Formatting.ITALIC));
         }
         return text;
     }
