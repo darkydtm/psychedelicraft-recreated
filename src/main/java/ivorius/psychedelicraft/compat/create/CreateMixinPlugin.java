@@ -34,7 +34,7 @@ public class CreateMixinPlugin implements IMixinConfigPlugin {
 		if (mixinClassName.startsWith("ivorius.psychedelicraft.mixin.create.forge.")) {
 			return isForgeCreate();
 		}
-		if (mixinClassName.startsWith("ivorius.psychedelicraft.mixin.create.fabric.")) {
+		if (mixinClassName.equals("ivorius.psychedelicraft.mixin.create.fabric.MixinHarvesterMovementBehaviour")) {
 			return isFabricCreate();
 		}
 		return isForgeCreate() || isFabricCreate();
