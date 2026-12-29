@@ -16,7 +16,7 @@ import net.minecraft.util.math.BlockPos;
  * Created by lukas on 01.11.14.
  */
 public class CaffeineDrug extends SimpleDrug {
-    static final Optional<Text> SLEEP_STATUS = Optional.of(Text.translatable("psychedelicraft.sleep.fail.insomnia"));
+	static final Optional<Text> SLEEP_STATUS = Optional.of(Text.translatable("psychedelicraft.sleep.fail.caffiene"));
 
     private final float breathVolumeMultiplier;
 

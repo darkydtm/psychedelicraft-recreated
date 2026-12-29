@@ -103,13 +103,14 @@ class DrugCommand {
 
     private static int lockDrugs(CommandContext<ServerCommandSource> context, Identifier drugName) throws CommandSyntaxException {
         boolean locked = BoolArgumentType.getBool(context, "locked");
+		String key = locked ? "lock" : "unlock";
         applyDrugChange(context, drugName, (properties, type) -> properties.getDrug(type).setLocked(locked), (player, type) -> {
             if (type == UpdateType.NONE) {
-                sendFeedback(context.getSource(), player, false, "none", drugName);
+				sendFeedback(context.getSource(), player, false, key, drugName);
             } else if (type == UpdateType.ALL) {
-                sendFeedback(context.getSource(), player, true, (locked ? "lock" : "unlock") + ".all");
+				sendFeedback(context.getSource(), player, true, key + ".all");
             } else {
-                sendFeedback(context.getSource(), player, true, (locked ? "lock" : "unlock"), drugName);
+				sendFeedback(context.getSource(), player, true, key, drugName);
             }
         });
         return 0;

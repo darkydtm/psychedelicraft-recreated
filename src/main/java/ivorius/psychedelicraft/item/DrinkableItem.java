@@ -96,7 +96,7 @@ public class DrinkableItem extends Item implements FluidContainer {
         SimpleFluid fluid = getFluid(stack);
         fluid.appendTooltip(stack, world, tooltip, context);
         if (context.isAdvanced()) {
-            tooltip.add(Text.literal("contents: " + fluid.getId().toString()).formatted(Formatting.DARK_GRAY));
+			tooltip.add(Text.translatable("psychedelicraft.container.contents", fluid.getId().toString()).formatted(Formatting.DARK_GRAY));
         }
     }
 

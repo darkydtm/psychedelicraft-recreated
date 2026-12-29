@@ -58,7 +58,7 @@ public class TirednessScreenEffect implements ScreenEffect {
 
         if (--ticksBlinking <= 0 && (ticksBlinking < -300 || entity.getWorld().random.nextFloat() < properties.getModifier(Drug.DROWSYNESS))) {
             ticksBlinking = (int)entity.getWorld().random.nextTriangular(300, 200);
-            entity.sendMessage(Text.literal("...I should really sleep..."), true);
+			entity.sendMessage(Text.translatable("message.psychedelicraft.tiredness.sleep"), true);
         }
     }
 
