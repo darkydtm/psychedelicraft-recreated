@@ -6,14 +6,11 @@
 package ivorius.psychedelicraft.entity.drug;
 
 import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.client.resource.language.I18n;
+import ivorius.psychedelicraft.Psychedelicraft;
 import ivorius.psychedelicraft.util.MathUtils;
 
-import net.minecraft.client.resource.language.I18n;
-import net.minecraft.util.math.MathHelper;
 import net.minecraft.util.math.random.Random;
-import ivorius.psychedelicraft.Psychedelicraft;
-import java.util.List;
-import java.util.ArrayList;
 
 /**
  * Created by lukas on 22.05.14.
@@ -22,14 +19,14 @@ public class MessageDistorter {
     public static final MessageDistorter INSTANCE = new MessageDistorter();
 
     public String distortIncomingMessage(PlayerEntity player, String message) {
-        if (player == null || !Psychedelicraft.getConfig().balancing.messageDistortion.incoming) {
+        if (player == null || !Psychedelicraft.getConfig().messageDistortion.get().incoming()) {
             return message;
         }
         return distortMessage(DrugProperties.of(player), message);
     }
 
     public String distortOutgoingMessage(PlayerEntity player, String message) {
-        if (player == null || !Psychedelicraft.getConfig().balancing.messageDistortion.outgoing) {
+        if (player == null || !Psychedelicraft.getConfig().messageDistortion.get().outgoing()) {
             return message;
         }
 
@@ -64,19 +61,19 @@ public class MessageDistorter {
     public String distortMessage(String message, Random random, float alcohol, float zero, float cannabis) {
         StringBuilder builder = new StringBuilder();
 
-        float randomCaseChance = MathUtils.inverseLerp(alcohol, 0.3f, 1) * 0.06f + MathUtils.inverseLerp(zero, 0, 0.3f);
-        float randomLetterChance = MathUtils.inverseLerp(alcohol, 0.5f, 1) * 0.015f;
-        float sToShChance = MathUtils.inverseLerp(alcohol, 0.2f, 0.6f);
+        float randomCaseChance = MathUtils.project(alcohol, 0.3f, 1) * 0.06f + MathUtils.project(zero, 0, 0.3f);
+        float randomLetterChance = MathUtils.project(alcohol, 0.5f, 1) * 0.015f;
+        float sToShChance = MathUtils.project(alcohol, 0.2f, 0.6f);
         float longShChance = alcohol * 0.8f;
-        float hicChance = MathUtils.inverseLerp(alcohol, 0.5f, 1) * 0.04f;
-        float rewindChance = MathUtils.inverseLerp(alcohol, 0.4f, 0.9f) * 0.03f;
-        float longCharChance = MathUtils.inverseLerp(alcohol, 0.3f, 1) * 0.025f;
+        float hicChance = MathUtils.project(alcohol, 0.5f, 1) * 0.04f;
+        float rewindChance = MathUtils.project(alcohol, 0.4f, 0.9f) * 0.03f;
+        float longCharChance = MathUtils.project(alcohol, 0.3f, 1) * 0.025f;
 
-        float oneZeroChance = MathUtils.inverseLerp(zero, 0.6f, 0.95f);
-        float randomCharChance = MathUtils.inverseLerp(zero, 0.2f, 0.95f);
+        float oneZeroChance = MathUtils.project(zero, 0.6f, 0.95f);
+        float randomCharChance = MathUtils.project(zero, 0.2f, 0.95f);
 
-        float fillerWordChance = MathUtils.inverseLerp(cannabis, 0.2f, 0.95f) * 0.1f;
-        float startFillerWordChance = MathUtils.inverseLerp(cannabis, 0.2f, 0.95f) * 0.7f;
+        float fillerWordChance = MathUtils.project(cannabis, 0.2f, 0.95f) * 0.1f;
+        float startFillerWordChance = MathUtils.project(cannabis, 0.2f, 0.95f) * 0.7f;
 
         boolean wasPoint = true;
         for (int i = 0; i < message.length(); i++) {

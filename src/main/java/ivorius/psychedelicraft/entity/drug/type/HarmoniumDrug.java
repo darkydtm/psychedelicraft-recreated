@@ -5,40 +5,56 @@
 
 package ivorius.psychedelicraft.entity.drug.type;
 
+import org.joml.Vector3f;
+import org.joml.Vector4f;
+
 import ivorius.psychedelicraft.entity.drug.DrugType;
+import ivorius.psychedelicraft.entity.drug.influence.DrugInfluenceInstance;
 import ivorius.psychedelicraft.util.MathUtils;
 import net.minecraft.nbt.NbtCompound;
 
 public class HarmoniumDrug extends SimpleDrug {
-    public float[] currentColor = { 1, 1, 1 };
+    private final Vector3f currentColor = new Vector3f(1, 1, 1);
 
     public HarmoniumDrug(double decSpeed, double decSpeedPlus) {
         super(DrugType.HARMONIUM, decSpeed, decSpeedPlus);
     }
 
     @Override
-    public void applyContrastColorization(float[] rgba) {
-        MathUtils.mixColorsDynamic(currentColor, rgba, (float) getActiveValue(), false);
+    public void applyContrastColorization(Vector4f rgba) {
+        MathUtils.mixColorsDynamic(currentColor, rgba, (float) getActiveValue());
     }
 
     @Override
-    public void applyColorBloom(float[] rgba) {
-        MathUtils.mixColorsDynamic(currentColor, rgba, (float) getActiveValue() * 3, false);
+    public void applyColorBloom(Vector4f rgba) {
+        MathUtils.mixColorsDynamic(currentColor, rgba, (float) getActiveValue() * 3);
+    }
+
+    @Override
+    public void addToDesiredValue(double value, DrugInfluenceInstance influence) {
+        super.addToDesiredValue(value, influence);
+        if (!isLocked()) {
+            influence.color.ifPresent(color -> {
+                MathUtils.lerp((float)(value + (1 - value) * (1 - getActiveValue())), currentColor, color);
+            });
+        }
     }
 
     @Override
     public void toNbt(NbtCompound tagCompound) {
         super.toNbt(tagCompound);
-        tagCompound.putFloat("currentColor[0]", currentColor[0]);
-        tagCompound.putFloat("currentColor[1]", currentColor[1]);
-        tagCompound.putFloat("currentColor[2]", currentColor[2]);
+        tagCompound.putFloat("currentColor[0]", currentColor.x);
+        tagCompound.putFloat("currentColor[1]", currentColor.y);
+        tagCompound.putFloat("currentColor[2]", currentColor.z);
     }
 
     @Override
     public void fromNbt(NbtCompound tagCompound) {
         super.fromNbt(tagCompound);
-        currentColor[0] = tagCompound.getFloat("currentColor[0]");
-        currentColor[1] = tagCompound.getFloat("currentColor[1]");
-        currentColor[2] = tagCompound.getFloat("currentColor[2]");
+        currentColor.set(
+                tagCompound.getFloat("currentColor[0]"),
+                tagCompound.getFloat("currentColor[1]"),
+                tagCompound.getFloat("currentColor[2]")
+        );
     }
 }

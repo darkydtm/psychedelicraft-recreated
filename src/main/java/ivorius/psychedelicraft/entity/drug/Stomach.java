@@ -2,7 +2,7 @@ package ivorius.psychedelicraft.entity.drug;
 
 import ivorius.psychedelicraft.PSDamageTypes;
 import ivorius.psychedelicraft.item.PSItems;
-import ivorius.psychedelicraft.item.PaperBagItem;
+import ivorius.psychedelicraft.item.component.BagContentsComponent;
 import ivorius.psychedelicraft.util.NbtSerialisable;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
@@ -21,12 +21,43 @@ public class Stomach implements NbtSerialisable {
     private int vomitCount;
     private int vomitCooldown;
     private int vomitingTicks;
+    private int hungerCooldown;
+
+    private int previousFoodLevel;
 
     private final PlayerEntity entity;
 
     public Stomach(DrugProperties properties) {
         this.properties = properties;
         this.entity = properties.asEntity();
+    }
+
+    public boolean reset() {
+        boolean changed = getStomach().getLockedState() != null
+                || getGlut().getOvereating() > 0
+                || vomitingTicks > 0;
+        getStomach().unlockHunger();
+        getGlut().setOvereating(0);
+        vomitCount = 0;
+        vomitCooldown = 0;
+        hungerCooldown = 0;
+        vomitingTicks = 0;
+        properties.markDirty();
+        return changed;
+    }
+
+    public void copyFrom(Stomach old, boolean alive) {
+        if (alive) {
+            vomitCount = old.vomitCount;
+            vomitCooldown = old.vomitCooldown;
+            vomitingTicks = old.vomitingTicks;
+            hungerCooldown = old.hungerCooldown;
+            previousFoodLevel = old.previousFoodLevel;
+            getStomach().setLockedState(old.getStomach().getLockedState());
+            getGlut().setOvereating(old.getGlut().getOvereating());
+        } else {
+            reset();
+        }
     }
 
     public LockableHungerManager getStomach() {
@@ -37,21 +68,41 @@ public class Stomach implements NbtSerialisable {
         return (GluttonyManager)entity.getHungerManager();
     }
 
+    public int getCooldown() {
+        return getStomach().getLockedState() == null ? 0 : hungerCooldown;
+    }
+
+    public int setVisibleState(int ticks) {
+        boolean shaking = vomitingTicks > 0 || getGlut().getOvereating() > 8
+                || getStomach().getLockedState() != null && (
+                       getStomach().getActualFoodLevel() <= 3
+                    || getStomach().getActualFoodLevel() != previousFoodLevel
+                    || hungerCooldown < 50
+        );
+        if (shaking) {
+            getStomach().setShanksShaking(true);
+            return 0;
+        }
+        return ticks;
+    }
+
     public void onTick() {
+        previousFoodLevel = getStomach().getActualFoodLevel();
         final float hungerSuppression = MathHelper.clamp(properties.getModifier(Drug.HUNGER_SUPPRESSION), -1, 1);
         final boolean shouldLockHunger = Math.abs(hungerSuppression) > MathHelper.EPSILON;
 
         if (shouldLockHunger != (getStomach().getLockedState() != null)) {
             if (shouldLockHunger) {
+                hungerCooldown = 120;
                 getStomach().lockHunger(hungerSuppression > 0, hungerSuppression);
-            } else {
+            } else if (--hungerCooldown <= 0) {
                 getStomach().unlockHunger();
             }
 
             properties.markDirty();
         }
 
-        if (getStomach().getLockedState() != null) {
+        if (shouldLockHunger && getStomach().getLockedState() != null) {
             getStomach().getLockedState().setRate(hungerSuppression);
         }
 
@@ -60,6 +111,7 @@ public class Stomach implements NbtSerialisable {
         }
 
         if (vomitingTicks > 0) {
+            vomitingTicks--;
             if (entity.age % (int)(1 + entity.getWorld().random.nextFloat() * 3) == 0) {
                 int count = (int)(entity.getWorld().random.nextFloat() * (vomitingTicks / 2));
                 for (int i = 0; i < count; i++) {
@@ -82,7 +134,7 @@ public class Stomach implements NbtSerialisable {
 
     public void vomit() {
         ItemStack heldItem = entity.getStackInHand(Hand.OFF_HAND);
-        if (heldItem.isOf(PSItems.PAPER_BAG) && PaperBagItem.getContents(heldItem).isEmpty()) {
+        if (heldItem.isOf(PSItems.PAPER_BAG) && BagContentsComponent.get(heldItem).isEmpty()) {
             playBarfNoise();
 
             if (!entity.isCreative()) {
@@ -118,6 +170,7 @@ public class Stomach implements NbtSerialisable {
         vomitCount = compound.getInt("vomitCount");
         vomitCooldown = compound.getInt("vomitCooldown");
         vomitingTicks = compound.getInt("vomitingTicks");
+        hungerCooldown = compound.getInt("hungerCooldown");
     }
 
     @Override
@@ -129,5 +182,6 @@ public class Stomach implements NbtSerialisable {
         compound.putInt("vomitCount", vomitCount);
         compound.putInt("vomitCooldown", vomitCooldown);
         compound.putInt("vomitingTicks", vomitingTicks);
+        compound.putInt("hungerCooldown", hungerCooldown);
     }
 }

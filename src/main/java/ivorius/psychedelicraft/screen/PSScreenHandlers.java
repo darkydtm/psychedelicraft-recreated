@@ -1,10 +1,13 @@
 package ivorius.psychedelicraft.screen;
 
+import java.util.concurrent.atomic.AtomicReference;
 import ivorius.psychedelicraft.Psychedelicraft;
+import ivorius.psychedelicraft.block.BlockWithFluid;
 import ivorius.psychedelicraft.block.entity.*;
 import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerType;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
+import net.minecraft.resource.featuretoggle.FeatureFlags;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.ScreenHandlerType;
 
@@ -13,23 +16,23 @@ import net.minecraft.screen.ScreenHandlerType;
  * @since 12 Jan 2023
  */
 public interface PSScreenHandlers {
-    ScreenHandlerType<DryingTableScreenHandler> DRYING_TABLE = register("drying_table", new ExtendedScreenHandlerType<>(DryingTableScreenHandler::new));
+    ScreenHandlerType<DryingTableScreenHandler> DRYING_TABLE = register("drying_table", new ScreenHandlerType<>(DryingTableScreenHandler::new, FeatureFlags.VANILLA_FEATURES));
 
-    ScreenHandlerType<FluidContraptionScreenHandler<BarrelBlockEntity>> BARREL = register("barrel", new ExtendedScreenHandlerType<>(
-            (sync, inventory, buf) -> new FluidContraptionScreenHandler<>(PSScreenHandlers.BARREL, sync, inventory, buf)
-    ));
-    ScreenHandlerType<FluidContraptionScreenHandler<DistilleryBlockEntity>> DISTILLERY = register("distillery", new ExtendedScreenHandlerType<>(
-            (sync, inventory, buf) -> new FluidContraptionScreenHandler<>(PSScreenHandlers.DISTILLERY, sync, inventory, buf)
-    ));
-    ScreenHandlerType<FluidContraptionScreenHandler<FlaskBlockEntity>> FLASK = register("flask", new ExtendedScreenHandlerType<>(
-            (sync, inventory, buf) -> new FluidContraptionScreenHandler<>(PSScreenHandlers.FLASK, sync, inventory, buf)
-    ));
-    ScreenHandlerType<FluidContraptionScreenHandler<MashTubBlockEntity>> MASH_TUB = register("mash_tub", new ExtendedScreenHandlerType<>(
-            (sync, inventory, buf) -> new FluidContraptionScreenHandler<>(PSScreenHandlers.MASH_TUB, sync, inventory, buf)
-    ));
+    ScreenHandlerType<FluidContraptionScreenHandler<BarrelBlockEntity>> BARREL = register("barrel", contraptionScreenHander());
+    ScreenHandlerType<FluidContraptionScreenHandler<DistilleryBlockEntity>> DISTILLERY = register("distillery", contraptionScreenHander());
+    ScreenHandlerType<FluidContraptionScreenHandler<FlaskBlockEntity>> FLASK = register("flask", contraptionScreenHander());
+    ScreenHandlerType<FluidContraptionScreenHandler<MashTubBlockEntity>> MASH_TUB = register("mash_tub", contraptionScreenHander());
 
     static <T extends ScreenHandler> ScreenHandlerType<T> register(String name, ScreenHandlerType<T> type) {
         return Registry.register(Registries.SCREEN_HANDLER, Psychedelicraft.id(name), type);
+    }
+
+    static <T extends FlaskBlockEntity> ScreenHandlerType<FluidContraptionScreenHandler<T>> contraptionScreenHander() {
+        final AtomicReference<ScreenHandlerType<FluidContraptionScreenHandler<T>>> type = new AtomicReference<>(null);
+        type.set(new ExtendedScreenHandlerType<>(
+                (sync, inventory, buf) -> new FluidContraptionScreenHandler<>(type.get(), sync, inventory, new BlockWithFluid.InteractionData(buf))
+        ));
+        return type.get();
     }
 
     static void bootstrap() { }

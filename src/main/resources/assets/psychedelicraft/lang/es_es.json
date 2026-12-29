@@ -222,7 +222,7 @@
 	"entity.minecraft.villager.drug_addict": "Adicto a las drogas",
 
 	"psychedelicraft.sleep.fail.coccaine": "Las drogas que has tomado no te dejan dormir",
-	"psychedelicraft.sleep.fail.caffiene": "No tienes sueño",
+	"psychedelicraft.sleep.fail.insomnia": "No tienes sueño",
 
 	"fluid.psychedelicraft.empty": "Vacío",
 
@@ -279,7 +279,7 @@
 	"time.until.ferment": "Tiempo de fermentación restante: %s",
 	"time.until.distill": "Tiempo de destilación restante: %s",
 
-	"psychedelicraft.container.levels": "Cantidad: %d/%d ml",
+	"psychedelicraft.container.levels": "Cantidad: %1$s / %2$s",
 	"psychedelicraft.container.filled": "%2$s con %1$s",
 	"psychedelicraft.container.contents": "Contenido: %s",
 
@@ -465,9 +465,9 @@
 	"distortion.psychedelicraft.hics.3": "*h-ip*",
 	"distortion.psychedelicraft.hics.4": "*hup*",
 
-	"subtitle.psychedelicraft.rift_jar_open": "Se abre un frasco de fisura",
-	"subtitle.psychedelicraft.rift_jar_close": "Se cierra un frasco de fisura",
-	"subtitle.psychedelicraft.rift_jar_toggles": "Un frasco de fisura hace clic",
+	"subtitles.psychedelicraft.block.rift_jar.open": "Se abre un frasco de fisura",
+	"subtitles.psychedelicraft.block.rift_jar.close": "Se cierra un frasco de fisura",
+	"subtitles.psychedelicraft.block.rift_jar.toggle": "Un frasco de fisura hace clic",
 
 	"dialogue.psychedelicraft.reggie.wondering": "¿Te has fijado alguna vez en que, en plan...?",
 	"dialogue.psychedelicraft.reggie.forgot_what_to_say": "Perdona, se me ha ido lo que iba a decir.",
@@ -514,5 +514,6 @@
 	"psychedelicraft.alcohol.requirement.must_be_fermented": "* Debe fermentar primero",
 	"psychedelicraft.alcohol.requirement.is_fermented": "* Ya ha fermentado",
 	"psychedelicraft.alcohol.requirement.must_be_unmatured": "* No debe estar añejado",
-	"psychedelicraft.alcohol.requirement.is_unmatured": "* Sin añejar"
+	"psychedelicraft.alcohol.requirement.is_unmatured": "* Sin añejar",
+	"psychedelicraft.container.contents_empty": "Contenido: <vacío>"
 }

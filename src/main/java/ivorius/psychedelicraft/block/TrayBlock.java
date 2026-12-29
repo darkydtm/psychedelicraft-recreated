@@ -5,8 +5,20 @@
 
 package ivorius.psychedelicraft.block;
 
+import java.util.List;
+import org.jetbrains.annotations.Nullable;
+
+import ivorius.psychedelicraft.block.entity.PSBlockEntities;
+import ivorius.psychedelicraft.block.entity.TrayBlockEntity;
 import net.minecraft.block.*;
+import net.minecraft.block.entity.BlockEntity;
+import net.minecraft.block.entity.BlockEntityTicker;
+import net.minecraft.block.entity.BlockEntityType;
 import net.minecraft.item.ItemPlacementContext;
+import net.minecraft.item.ItemStack;
+import net.minecraft.loot.context.LootContextParameterSet;
+import net.minecraft.loot.context.LootContextParameters;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.state.StateManager;
 import net.minecraft.state.property.EnumProperty;
 import net.minecraft.state.property.Properties;
@@ -15,9 +27,9 @@ import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.Direction.Axis;
 import net.minecraft.util.shape.VoxelShape;
 import net.minecraft.world.BlockView;
+import net.minecraft.world.World;
 
-public class TrayBlock extends Block {
-
+public class TrayBlock extends BlockWithEntity {
     private static final VoxelShape X_SHAPE = ShapeUtil.createCenteredShape(9, 2, 6);
     private static final VoxelShape Z_SHAPE = ShapeUtil.createCenteredShape(6, 2, 9);
 
@@ -26,6 +38,11 @@ public class TrayBlock extends Block {
     public TrayBlock(Settings settings) {
         super(settings.nonOpaque());
         this.setDefaultState(getDefaultState().with(AXIS, Direction.Axis.X));
+    }
+
+    @Override
+    public BlockRenderType getRenderType(BlockState state) {
+        return BlockRenderType.MODEL;
     }
 
     @Override
@@ -41,5 +58,31 @@ public class TrayBlock extends Block {
     @Override
     public BlockState getPlacementState(ItemPlacementContext ctx) {
         return getDefaultState().with(AXIS, ctx.getHorizontalPlayerFacing().rotateYClockwise().getAxis());
+    }
+
+    @Deprecated
+    @Override
+    public List<ItemStack> getDroppedStacks(BlockState state, LootContextParameterSet.Builder builder) {
+        if (builder.getOptional(LootContextParameters.BLOCK_ENTITY) instanceof TrayBlockEntity be) {
+            builder = builder.addDynamicDrop(BlockWithFluid.CONTENTS_DYNAMIC_DROP_ID, lootConsumer -> {
+                be.getCraftingResult().ifPresent(result -> {
+                    lootConsumer.accept(result);
+                });
+            });
+        }
+        return super.getDroppedStacks(state, builder);
+    }
+
+    @Override
+    public BlockEntity createBlockEntity(BlockPos pos, BlockState state) {
+        return new TrayBlockEntity(pos, state);
+    }
+
+    @Override
+    @Nullable
+    public <Q extends BlockEntity> BlockEntityTicker<Q> getTicker(World world, BlockState state, BlockEntityType<Q> type) {
+        return world.isClient
+                ? null
+                : checkType(type, PSBlockEntities.TRAY, (w, p, s, entity) -> entity.tick((ServerWorld)w));
     }
 }

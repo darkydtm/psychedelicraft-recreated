@@ -72,8 +72,8 @@ public class PassThroughVertexConsumer implements VertexConsumer {
     }
 
     @Override
-    public void fixedColor(int r, int g, int b, int a) {
-        parent.fixedColor(r, g, b, a);
+    public void fixedColor(int red, int green, int blue, int alpha) {
+        parent.fixedColor(red, green, blue, alpha);
     }
 
     @Override

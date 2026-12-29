@@ -3,6 +3,7 @@ package ivorius.psychedelicraft.client.render.shader;
 import ivorius.psychedelicraft.entity.drug.*;
 import ivorius.psychedelicraft.entity.drug.hallucination.HallucinationManager;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.util.math.Vec3d;
 
 public interface ShaderContext {
     static HallucinationManager hallucinations() {
@@ -13,15 +14,18 @@ public interface ShaderContext {
         return DrugProperties.of(MinecraftClient.getInstance().player);
     }
 
-    static float drug(DrugType type) {
+    static float drug(DrugType<?> type) {
         return properties().getDrugValue(type);
     }
 
-    static float modifier(Drug.AggregateModifier type) {
-        return properties().getModifier(type);
+    static float modifier(Attribute type) {
+        return type.get(properties());
     }
 
     static float ticks() {
+        if (MinecraftClient.getInstance().player == null) {
+            return 0;
+        }
         return MinecraftClient.getInstance().player.age + tickDelta();
     }
 
@@ -35,5 +39,9 @@ public interface ShaderContext {
 
     static float viewDistace() {
         return MinecraftClient.getInstance().options.getViewDistance().getValue() * 16;
+    }
+
+    static Vec3d position() {
+        return MinecraftClient.getInstance().gameRenderer.getCamera().getPos();
     }
 }

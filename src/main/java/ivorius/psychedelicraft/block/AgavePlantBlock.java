@@ -11,7 +11,6 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
-import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
@@ -93,7 +92,7 @@ public class AgavePlantBlock extends SucculentPlantBlock {
         int age = state.get(getAgeProperty());
 
         if ((stack.isIn(ConventionalItemTags.SHEARS) && age >= 1)) {
-            stack.damage(1, player, p -> p.sendEquipmentBreakStatus(EquipmentSlot.MAINHAND));
+            stack.damage(1, player, p -> p.sendToolBreakStatus(hand));
             dropStack(world, pos, new ItemStack(PSItems.AGAVE_LEAF, 1 + world.random.nextInt(2)));
 
             state = state.with(getAgeProperty(), age - 1);
@@ -120,10 +119,10 @@ public class AgavePlantBlock extends SucculentPlantBlock {
 
     @Override
     public void onBreak(World world, BlockPos pos, BlockState state, PlayerEntity player) {
-        super.onBreak(world, pos, state, player);
         if (!isAppropriateTool(player.getStackInHand(Hand.MAIN_HAND))) {
             player.damage(player.getDamageSources().cactus(), 1);
         }
+        super.onBreak(world, pos, state, player);
     }
 
     private boolean isAppropriateTool(ItemStack stack) {

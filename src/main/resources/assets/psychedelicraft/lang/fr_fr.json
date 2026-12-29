@@ -222,7 +222,7 @@
 	"entity.minecraft.villager.drug_addict": "Villageois dépendant",
 
 	"psychedelicraft.sleep.fail.coccaine": "Les drogues que vous avez prises vous empêchent de dormir",
-	"psychedelicraft.sleep.fail.caffiene": "Vous n'avez pas sommeil",
+	"psychedelicraft.sleep.fail.insomnia": "Vous n'avez pas sommeil",
 
 	"fluid.psychedelicraft.empty": "Vide",
 
@@ -279,7 +279,7 @@
 	"time.until.ferment": "Temps de fermentation restant : %s",
 	"time.until.distill": "Temps de distillation restant : %s",
 
-	"psychedelicraft.container.levels": "Quantité : %d/%d ml",
+	"psychedelicraft.container.levels": "Quantité : %1$s / %2$s",
 	"psychedelicraft.container.filled": "%2$s (%1$s)",
 	"psychedelicraft.container.contents": "Contenu : %s",
 
@@ -465,9 +465,9 @@
 	"distortion.psychedelicraft.hics.3": "*h-hic*",
 	"distortion.psychedelicraft.hics.4": "*heup*",
 
-	"subtitle.psychedelicraft.rift_jar_open": "Le bocal à faille s'ouvre",
-	"subtitle.psychedelicraft.rift_jar_close": "Le bocal à faille se ferme",
-	"subtitle.psychedelicraft.rift_jar_toggles": "Le bocal à faille change d'état",
+	"subtitles.psychedelicraft.block.rift_jar.open": "Le bocal à faille s'ouvre",
+	"subtitles.psychedelicraft.block.rift_jar.close": "Le bocal à faille se ferme",
+	"subtitles.psychedelicraft.block.rift_jar.toggle": "Le bocal à faille change d'état",
 
 	"dialogue.psychedelicraft.reggie.wondering": "T'as déjà remarqué que, genre...",
 	"dialogue.psychedelicraft.reggie.forgot_what_to_say": "Désolé, j'ai oublié ce que je voulais dire.",
@@ -514,5 +514,6 @@
 	"psychedelicraft.alcohol.requirement.must_be_fermented": "* Doit d'abord fermenter",
 	"psychedelicraft.alcohol.requirement.is_fermented": "* Déjà fermenté",
 	"psychedelicraft.alcohol.requirement.must_be_unmatured": "* Ne doit pas être vieilli",
-	"psychedelicraft.alcohol.requirement.is_unmatured": "* Non vieilli"
+	"psychedelicraft.alcohol.requirement.is_unmatured": "* Non vieilli",
+	"psychedelicraft.container.contents_empty": "Contenu : <vide>"
 }

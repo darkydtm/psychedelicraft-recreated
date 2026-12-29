@@ -10,11 +10,10 @@
 	},
 	"mixins": [
 		"MixinBasinRecipe",
-		"MixinBasinRecipeTrieBuilder",
-		"MixinHarvesterMovementBehaviour",
+		"forge.MixinBasinBlockEntity",
+		"forge.MixinGenericItemEmptying",
+		"forge.MixinGenericItemFilling",
 		"MixinMechanicalCrafterBlockEntity",
-		"MixinMechanicalMixerBlockEntity",
-		"MixinMechanicalPressBlockEntity",
 		"MixinRecipeGridHandler"
 	]
 }

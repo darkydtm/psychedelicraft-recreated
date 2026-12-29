@@ -5,8 +5,6 @@
 
 package ivorius.psychedelicraft.client.render.effect;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-
 import ivorius.psychedelicraft.PSSounds;
 import ivorius.psychedelicraft.Psychedelicraft;
 import ivorius.psychedelicraft.client.render.RenderUtil;
@@ -14,8 +12,8 @@ import ivorius.psychedelicraft.entity.drug.Drug;
 import ivorius.psychedelicraft.entity.drug.DrugProperties;
 import ivorius.psychedelicraft.util.MathUtils;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.util.Window;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.text.Text;
@@ -34,21 +32,31 @@ public class TirednessScreenEffect implements ScreenEffect {
 
     private int ticksBlinking;
 
+    private long lastPlayTime;
+
     @Override
     public void update(float tickDelta) {
 
         PlayerEntity entity = MinecraftClient.getInstance().player;
-        DrugProperties properties = DrugProperties.of(entity);
+        if (entity == null || MinecraftClient.getInstance().isPaused()) {
+            return;
+        }
+        float baseDrowsyness = MathHelper.clamp(DrugProperties.of(entity).getModifier(Drug.DROWSYNESS)
+                + DrugProperties.of(entity).getCardiacArrestProgress(tickDelta), 0, 1);
 
         prevOverlayOpacity = overlayOpacity;
 
-        float drowsyness = Math.max(0, properties.getModifier(Drug.DROWSYNESS) - 0.6F);
+        float drowsyness = Math.max(0, baseDrowsyness - 0.6F);
 
         overlayOpacity = MathUtils.approach(overlayOpacity, ticksBlinking > 0 ? drowsyness * 0.9F + MathHelper.sin(entity.age / 10F) : 0, 0.03F);
         if (drowsyness > 0.3F && overlayOpacity > 0.6F) {
-            entity.getWorld().playSound(entity.getX(), entity.getY(), entity.getZ(),
-                PSSounds.ENTITY_PLAYER_HEARTBEAT,
-                SoundCategory.AMBIENT, drowsyness, 0.3F, false);
+            long now = System.currentTimeMillis();
+            if (now > (lastPlayTime + 1000)) {
+                lastPlayTime = now;
+                entity.getWorld().playSound(entity.getX(), entity.getY(), entity.getZ(),
+                    PSSounds.ENTITY_PLAYER_HEARTBEAT,
+                    SoundCategory.AMBIENT, drowsyness, 0.3F, false);
+            }
         }
 
         if (drowsyness < 0.2F) {
@@ -56,28 +64,16 @@ public class TirednessScreenEffect implements ScreenEffect {
             return;
         }
 
-        if (--ticksBlinking <= 0 && (ticksBlinking < -300 || entity.getWorld().random.nextFloat() < properties.getModifier(Drug.DROWSYNESS))) {
+        if (--ticksBlinking <= 0 && (ticksBlinking < -300 || entity.getWorld().random.nextFloat() < baseDrowsyness)) {
             ticksBlinking = (int)entity.getWorld().random.nextTriangular(300, 200);
 			entity.sendMessage(Text.translatable("message.psychedelicraft.tiredness.sleep"), true);
         }
     }
 
     @Override
-    public void render(MatrixStack matrices, VertexConsumerProvider vertices, int screenWidth, int screenHeight, float ticks, PingPong pingPong) {
-        matrices.push();
-        RenderSystem.enableBlend();
-        RenderSystem.disableDepthTest();
-        RenderSystem.depthMask(false);
-        RenderSystem.defaultBlendFunc();
-
-        float opacity = MathHelper.lerp(ticks, prevOverlayOpacity, overlayOpacity);
-
-        if (opacity > 0) {
-            RenderUtil.drawOverlay(matrices, opacity * 0.8F, screenWidth, screenHeight, EYELID_OVERLAY, 0, 0, 1, 1, (int)(opacity * 5.8F));
-        }
-
-        RenderSystem.enableDepthTest();
-        matrices.pop();
+    public void render(DrawContext context, Window window, float tickDelta) {
+        float opacity = MathHelper.lerp(tickDelta, prevOverlayOpacity, overlayOpacity);
+        RenderUtil.drawOverlay(context, EYELID_OVERLAY, opacity * 0.8F, window.getScaledWidth(), window.getScaledHeight(), 0, 0, 1, 1, (int)(opacity * 5.8F));
     }
 
     @Override

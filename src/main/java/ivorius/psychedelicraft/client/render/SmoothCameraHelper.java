@@ -7,6 +7,7 @@ package ivorius.psychedelicraft.client.render;
 
 import org.joml.Vector2f;
 
+import ivorius.psychedelicraft.client.render.shader.ShaderContext;
 import ivorius.psychedelicraft.entity.drug.Drug;
 import ivorius.psychedelicraft.entity.drug.DrugProperties;
 import net.minecraft.client.MinecraftClient;
@@ -52,7 +53,7 @@ public class SmoothCameraHelper {
     }
 
     public void tick(DrugProperties properties) {
-        float multiplier = MathHelper.clamp(properties.getModifier(Drug.HEAD_MOTION_INERTNESS), 0, 1);
+        float multiplier = 1 - MathHelper.clamp(properties.getModifier(Drug.HEAD_MOTION_INERTNESS), 0, 1) * 0.9F;
         float speed = getSpeed();
         smoothedCursor.set(
                 (float)xSmoother.smooth(cursorDelta.x, multiplier * speed),
@@ -66,7 +67,7 @@ public class SmoothCameraHelper {
         float speed = getSpeed();
         cursorDelta.add(prevCursorDelta.x * speed, prevCursorDelta.y * speed);
 
-        float tickDelta = MinecraftClient.getInstance().getTickDelta();
+        float tickDelta = ShaderContext.tickDelta();
         float progress = tickDelta - lastTickDelta;
         lastTickDelta = tickDelta;
 

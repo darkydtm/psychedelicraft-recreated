@@ -5,11 +5,15 @@
 
 package ivorius.psychedelicraft.block;
 
+import java.util.List;
+
+import org.jetbrains.annotations.ApiStatus.Experimental;
+
 import ivorius.psychedelicraft.Psychedelicraft;
 import ivorius.psychedelicraft.block.entity.BlockEntityTypeSupportHelper;
 import ivorius.psychedelicraft.block.entity.PSBlockEntities;
 import ivorius.psychedelicraft.item.PSItems;
-import ivorius.psychedelicraft.world.gen.JuniperTreeSaplingGenerator;
+import ivorius.psychedelicraft.world.gen.PSSaplingGenerators;
 import net.fabricmc.fabric.api.registry.FlammableBlockRegistry;
 import net.fabricmc.fabric.api.registry.StrippableBlockRegistry;
 import net.minecraft.block.*;
@@ -34,15 +38,29 @@ public interface PSBlocks {
     ));
 
     Block OAK_BARREL = register("oak_barrel", BlockConstructionUtils.barrel(MapColor.OAK_TAN));
+    @Experimental
+    Block PALE_OAK_BARREL = register("pale_oak_barrel", BlockConstructionUtils.barrel(MapColor.GRAY));
     Block SPRUCE_BARREL = register("spruce_barrel", BlockConstructionUtils.barrel(MapColor.SPRUCE_BROWN));
     Block BIRCH_BARREL = register("birch_barrel", BlockConstructionUtils.barrel(MapColor.PALE_YELLOW));
     Block JUNGLE_BARREL = register("jungle_barrel", BlockConstructionUtils.barrel(MapColor.DIRT_BROWN));
     Block ACACIA_BARREL = register("acacia_barrel", BlockConstructionUtils.barrel(MapColor.ORANGE));
     Block DARK_OAK_BARREL = register("dark_oak_barrel", BlockConstructionUtils.barrel(MapColor.BROWN));
+    Block MANGROVE_BARREL = register("mangrove_barrel", BlockConstructionUtils.barrel(MapColor.DARK_GREEN));
+    Block CHERRY_BARREL = register("cherry_barrel", BlockConstructionUtils.barrel(MapColor.DULL_PINK));
+    Block BAMBOO_BARREL = register("bamboo_barrel", BlockConstructionUtils.barrel(MapColor.YELLOW));
+    Block WARPED_BARREL = register("warped_barrel", BlockConstructionUtils.barrel(MapColor.BRIGHT_TEAL));
+    Block CRIMSON_BARREL = register("crimson_barrel", BlockConstructionUtils.barrel(MapColor.BRIGHT_RED));
+    Block JUNIPER_BARREL = register("juniper_barrel", BlockConstructionUtils.barrel(MapColor.LIGHT_BLUE_GRAY));
+
+    List<Block> ALL_BARRELS = List.of(
+            OAK_BARREL, SPRUCE_BARREL, BIRCH_BARREL, JUNGLE_BARREL, ACACIA_BARREL, DARK_OAK_BARREL,
+            MANGROVE_BARREL, CHERRY_BARREL, BAMBOO_BARREL, WARPED_BARREL, CRIMSON_BARREL, JUNIPER_BARREL, PALE_OAK_BARREL
+    );
 
     Block FLASK = register("flask", new FlaskBlock(Settings.create().sounds(BlockSoundGroup.COPPER).hardness(1).pistonBehavior(PistonBehavior.BLOCK)));
     Block DISTILLERY = register("distillery", new DistilleryBlock(Settings.create().sounds(BlockSoundGroup.COPPER).hardness(1).pistonBehavior(PistonBehavior.BLOCK)));
-    Block BOTTLE_RACK = register("bottle_rack", new BottleRackBlock(Settings.create().mapColor(MapColor.OAK_TAN).sounds(BlockSoundGroup.WOOD).hardness(0.5F).burnable()));
+    Block BOTTLE_RACK = register("bottle_rack", new BottleRackBlock(0, Settings.create().mapColor(MapColor.OAK_TAN).sounds(BlockSoundGroup.WOOD).hardness(0.5F).burnable()));
+    Block WALL_BOTTLE_RACK = register("wall_bottle_rack", new BottleRackBlock(-3, Settings.create().mapColor(MapColor.OAK_TAN).sounds(BlockSoundGroup.WOOD).hardness(0.5F).burnable()));
 
     Block DRYING_TABLE = register("drying_table", new DryingTableBlock(Settings.create().mapColor(MapColor.OAK_TAN).solid().sounds(BlockSoundGroup.WOOD).hardness(2).burnable()));
     Block IRON_DRYING_TABLE = register("iron_drying_table", new DryingTableBlock(Settings.create().mapColor(MapColor.IRON_GRAY).sounds(BlockSoundGroup.METAL).hardness(5)));
@@ -53,7 +71,7 @@ public interface PSBlocks {
     Block JUNIPER_WOOD = register("juniper_wood", BlockConstructionUtils.log(MapColor.CYAN, MapColor.LIGHT_BLUE_GRAY));
     Block STRIPPED_JUNIPER_LOG = register("stripped_juniper_log", BlockConstructionUtils.log(MapColor.CYAN, MapColor.LIGHT_BLUE_GRAY));
     Block STRIPPED_JUNIPER_WOOD = register("stripped_juniper_wood", BlockConstructionUtils.log(MapColor.CYAN, MapColor.LIGHT_BLUE_GRAY));
-    Block JUNIPER_SAPLING = register("juniper_sapling", new SaplingBlock(new JuniperTreeSaplingGenerator(), BlockConstructionUtils.plant(BlockSoundGroup.GRASS)));
+    Block JUNIPER_SAPLING = register("juniper_sapling", new SaplingBlock(PSSaplingGenerators.JUNIPER, BlockConstructionUtils.plant(BlockSoundGroup.GRASS)));
 
     Block JUNIPER_PLANKS = register("juniper_planks", new Block(Settings.create().mapColor(MapColor.LIGHT_BLUE_GRAY).instrument(Instrument.BASS).strength(2, 3).sounds(BlockSoundGroup.WOOD).burnable()));
     Block JUNIPER_STAIRS = register("juniper_stairs", new StairsBlock(JUNIPER_PLANKS.getDefaultState(), Settings.copy(JUNIPER_PLANKS)));
@@ -76,18 +94,15 @@ public interface PSBlocks {
     CoffeaPlantBlock COFFEA = register("coffea", new CoffeaPlantBlock(BlockConstructionUtils.plant(BlockSoundGroup.GRASS)));
     PeyoteBlock PEYOTE = register("peyote", new PeyoteBlock(BlockConstructionUtils.plant(BlockSoundGroup.GRASS)));
     AgavePlantBlock AGAVE_PLANT = register("agave_plant", new AgavePlantBlock(BlockConstructionUtils.plant(BlockSoundGroup.GRASS)));
-    NightshadeBlock JIMSONWEEED = register("jimsonweed", new NightshadeBlock(BlockConstructionUtils.plant(BlockSoundGroup.GRASS),
+    NightshadeBlock JIMSONWEED = register("jimsonweed", new NightshadeBlock(
             () -> PSItems.JIMSONWEED_SEED_POD,
-            () -> PSItems.JIMSONWEED_LEAF
-    ));
-    NightshadeBlock BELLADONNA = register("belladonna", new NightshadeBlock(BlockConstructionUtils.plant(BlockSoundGroup.GRASS),
+            () -> PSItems.JIMSONWEED_LEAF, BlockConstructionUtils.plant(BlockSoundGroup.GRASS)));
+    NightshadeBlock BELLADONNA = register("belladonna", new NightshadeBlock(
             () -> PSItems.BELLADONNA_BERRIES,
-            () -> PSItems.BELLADONNA_LEAF
-    ));
-    NightshadeBlock TOMATOES = register("tomatoes", new NightshadeBlock(BlockConstructionUtils.plant(BlockSoundGroup.GRASS),
+            () -> PSItems.BELLADONNA_LEAF, BlockConstructionUtils.plant(BlockSoundGroup.GRASS)));
+    NightshadeBlock TOMATOES = register("tomatoes", new NightshadeBlock(
             () -> PSItems.TOMATO,
-            () -> PSItems.TOMATO_LEAF
-    ));
+            () -> PSItems.TOMATO_LEAF, BlockConstructionUtils.plant(BlockSoundGroup.GRASS)));
 
     Block LATTICE = register("lattice", new LatticeBlock(Settings.create().mapColor(MapColor.OAK_TAN)
             .sounds(BlockSoundGroup.WOOD).hardness(0.3F).nonOpaque().burnable()));
@@ -126,8 +141,23 @@ public interface PSBlocks {
             .air().nonOpaque().noBlockBreakParticles().dropsNothing()
     ));
 
+    Block FLAMMABLE_GAS = register("flammable_gas", new FlammableGasBlock(Settings.create().replaceable().noCollision().dropsNothing().air()));
+
     Block TRAY = register("tray", new TrayBlock(Settings.create().mapColor(MapColor.IRON_GRAY).hardness(0.7F).sounds(BlockSoundGroup.METAL).nonOpaque()));
     Block BUNSEN_BURNER = register("bunsen_burner", new BurnerBlock(Settings.create().mapColor(MapColor.IRON_GRAY).hardness(0.7F).sounds(BlockSoundGroup.METAL).nonOpaque()));
+    Block GLASS_TUBE = register("glass_tube", new GlassTubeBlock(Settings.create().mapColor(MapColor.OFF_WHITE).strength(0.3F).sounds(BlockSoundGroup.GLASS).nonOpaque()
+            .allowsSpawning(Blocks::never)
+            .solidBlock(Blocks::never)
+            .suffocates(Blocks::never)
+            .blockVision(Blocks::never)));
+    Block GLASS_VALVE = register("glass_valve", new ValveBlock(Settings.create().mapColor(MapColor.OFF_WHITE).strength(0.3F).sounds(BlockSoundGroup.GLASS).nonOpaque()
+            .allowsSpawning(Blocks::never)
+            .solidBlock(Blocks::never)
+            .suffocates(Blocks::never)
+            .blockVision(Blocks::never)));
+    Block PUMP = register("pump", new PumpBlock(Settings.create().mapColor(MapColor.STONE_GRAY).instrument(Instrument.BASEDRUM).requiresTool().strength(3.5F)));
+    Block PUMP_HEAD = register("pump_head", new PumpHeadBlock(Settings.copy(PUMP).nonOpaque().dropsNothing().pistonBehavior(PistonBehavior.BLOCK)));
+    Block CAULDRON = register("cauldron", new FluidCauldronBlock(Settings.copy(Blocks.CAULDRON)));
 
     static <T extends Block> T register(String name, T block) {
         return Registry.register(Registries.BLOCK, Psychedelicraft.id(name), block);

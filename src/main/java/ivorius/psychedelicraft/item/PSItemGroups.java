@@ -5,10 +5,16 @@
 
 package ivorius.psychedelicraft.item;
 
+import java.util.List;
+import java.util.stream.Stream;
+
 import ivorius.psychedelicraft.Psychedelicraft;
+import ivorius.psychedelicraft.block.PSBlocks;
 import ivorius.psychedelicraft.fluid.*;
-import ivorius.psychedelicraft.fluid.container.FluidContainer;
+import ivorius.psychedelicraft.item.component.ItemFluids;
+import ivorius.psychedelicraft.item.component.RiftFractionComponent;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
+import net.minecraft.fluid.Fluids;
 import net.minecraft.item.*;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.Registry;
@@ -17,7 +23,6 @@ import net.minecraft.registry.RegistryKeys;
 import net.minecraft.text.Text;
 import net.minecraft.util.DyeColor;
 import net.minecraft.util.Util;
-import net.minecraft.util.math.MathHelper;
 
 /**
  * @author Sollace
@@ -33,36 +38,33 @@ public interface PSItemGroups {
                 entries.add(PSItems.DISTILLERY);
                 entries.add(PSItems.BOTTLE_RACK);
                 entries.add(PSItems.MASH_TUB);
+                entries.add(PSItems.PUMP);
 
-                entries.add(PSItems.OAK_BARREL);
-                entries.add(PSItems.BIRCH_BARREL);
-                entries.add(PSItems.SPRUCE_BARREL);
-                entries.add(PSItems.ACACIA_BARREL);
-                entries.add(PSItems.JUNGLE_BARREL);
-                entries.add(PSItems.DARK_OAK_BARREL);
+                PSItems.ALL_BARRELS.stream().filter(i -> i.getBlock() != PSBlocks.PALE_OAK_BARREL).forEach(entries::add);
 
-                if (Psychedelicraft.getConfig().balancing.enableRiftJars) {
-                    entries.add(RiftJarItem.createFilledRiftJar(0.0F, PSItems.RIFT_JAR));
-                    entries.add(RiftJarItem.createFilledRiftJar(0.25F, PSItems.RIFT_JAR));
-                    entries.add(RiftJarItem.createFilledRiftJar(0.55F, PSItems.RIFT_JAR));
-                    entries.add(RiftJarItem.createFilledRiftJar(0.75F, PSItems.RIFT_JAR));
-                    entries.add(RiftJarItem.createFilledRiftJar(0.9F, PSItems.RIFT_JAR));
+                if (Psychedelicraft.getConfig().enableRiftJars.get()) {
+                    entries.add(PSItems.RIFT_JAR.getDefaultStack());
+                    entries.add(RiftFractionComponent.set(PSItems.RIFT_JAR.getDefaultStack(), 0.25F));
+                    entries.add(RiftFractionComponent.set(PSItems.RIFT_JAR.getDefaultStack(), 0.55F));
+                    entries.add(RiftFractionComponent.set(PSItems.RIFT_JAR.getDefaultStack(), 0.75F));
+                    entries.add(RiftFractionComponent.set(PSItems.RIFT_JAR.getDefaultStack(), 0.9F));
                 }
-
-                entries.add(PSItems.TRAY);
-                entries.add(PSItems.BUNSEN_BURNER);
 
                 entries.add(PSItems.SMOKING_PIPE);
                 entries.add(PSItems.CIGARETTE);
                 entries.add(PSItems.CIGAR);
                 entries.add(PSItems.JOINT);
+                entries.add(PSItems.BLUNT);
 
                 entries.add(PSItems.BONG);
                 entries.add(PSItems.SYRINGE);
-                entries.add(PSItems.SYRINGE.getDefaultStack(PSFluids.COCAINE));
-                entries.add(PSItems.SYRINGE.getDefaultStack(PSFluids.CAFFEINE));
-                entries.add(PSItems.SYRINGE.getDefaultStack(PSFluids.BATH_SALTS));
-                entries.add(ChemicalExtractFluid.DISTILLATION.set(PSItems.SYRINGE.getDefaultStack(PSFluids.MORNING_GLORY_EXTRACT), 2));
+                List.of(PSFluids.COCAINE, PSFluids.CAFFEINE, PSFluids.BATH_SALTS, PSFluids.MORPHINE, PSFluids.ATROPINE).forEach(fluid -> {
+                    entries.add(ItemFluids.set(PSItems.SYRINGE.getDefaultStack(), fluid.getDefaultStack(FluidVolumes.SYRINGE)));
+                });
+                List.of(PSFluids.MORNING_GLORY_EXTRACT, PSFluids.BELLADONA_EXTRACT, PSFluids.JIMSONWEED_EXTRACT).forEach(fluid -> {
+                    entries.add(ItemFluids.set(PSItems.SYRINGE.getDefaultStack(), fluid.getDefaultStack(FluidVolumes.SYRINGE)));
+                    entries.add(ItemFluids.set(PSItems.SYRINGE.getDefaultStack(), ChemicalExtractFluid.DISTILLATION.set(fluid.getDefaultStack(FluidVolumes.SYRINGE), 2)));
+                });
 
                 entries.add(PSItems.COFFEA_CHERRIES);
                 entries.add(PSItems.COFFEE_BEANS);
@@ -79,8 +81,6 @@ public interface PSItemGroups {
 
                 entries.add(PSItems.MORNING_GLORY);
                 entries.add(PSItems.MORNING_GLORY_SEEDS);
-                entries.add(PSItems.LSA_SQUARE);
-                entries.add(PSItems.LSD_PILL);
 
                 entries.add(PSItems.JIMSONWEED_SEEDS);
                 entries.add(PSItems.JIMSONWEED_SEED_POD);
@@ -116,6 +116,7 @@ public interface PSItemGroups {
                 entries.add(PSItems.DRIED_CANNABIS_BUDS);
 
                 entries.add(PSItems.HASH_MUFFIN);
+                entries.add(PSItems.JOLLY_RANCHER);
 
                 entries.add(PSItems.BROWN_MAGIC_MUSHROOMS);
                 entries.add(PSItems.RED_MAGIC_MUSHROOMS);
@@ -148,42 +149,56 @@ public interface PSItemGroups {
 
                 entries.add(PSItems.PAPER_BAG);
 
-                if (Psychedelicraft.getConfig().balancing.enableHarmonium) {
+                if (Psychedelicraft.getConfig().enableHarmonium.get()) {
                     for (DyeColor dye : DyeColor.values()) {
-                        float[] color = dye.getColorComponents();
                         ItemStack harmonium = PSItems.HARMONIUM.getDefaultStack();
-                        PSItems.HARMONIUM.setColor(harmonium, MathHelper.packRgb(color[0], color[1], color[2]));
+                        PSItems.HARMONIUM.setColor(harmonium, dye.getSignColor());
                         entries.add(harmonium);
                     }
                 }
             }));
-    RegistryKey<ItemGroup> DRINKS = register("drinks", FabricItemGroup.builder()
-            .icon(PSItems.OAK_BARREL::getDefaultStack)
+    RegistryKey<ItemGroup> PHARMACEUTICALS = register("pharmaceuticals", FabricItemGroup.builder()
+            .icon(PSItems.MORPHINE_TABLET::getDefaultStack)
             .entries((context, entries) -> {
-                appendAllFluids(PSItems.STONE_CUP, entries);
-                entries.add(PSItems.SHOT_GLASS);
-                PSFluids.AGAVE.getDefaultStacks(PSItems.SHOT_GLASS, entries::add);
-                appendAllFluids(PSItems.WOODEN_MUG, entries);
-                appendAllFluids(PSItems.GLASS_CHALICE, entries);
-                appendAllFluids(PSItems.BOTTLE, entries);
-                appendAllFluids(PSItems.FILLED_BUCKET, entries);
-                appendAllFluids(PSItems.FILLED_BOWL, entries);
-                appendAllFluids(PSItems.FILLED_GLASS_BOTTLE, entries);
+                entries.add(PSItems.BUNSEN_BURNER);
+                entries.add(PSItems.TRAY);
+                entries.add(PSItems.GLASS_TUBE);
+                entries.add(PSItems.GLASS_VALVE);
+                entries.add(PSItems.MORPHINE_TABLET);
+                entries.add(PSItems.LSD_PILL);
+                entries.add(PSItems.EXTACY);
+                entries.add(PSItems.CRYSTAL_METH);
+                entries.add(PSItems.BLUE_CRYSTAL_METH);
+                entries.add(PSItems.LSA_SQUARE);
+                entries.add(PSItems.PACIFIER);
+                entries.add(PSItems.BROKEN_GLASS);
+                entries.add(PSItems.CRACK_COCAINE);
+                entries.add(PSItems.HEROINE_POWDER);
+            }));
+    RegistryKey<ItemGroup> DRINKS = register("drinks", FabricItemGroup.builder()
+            .icon(() -> ItemFluids.set(PSItems.BOTTLE.getDefaultStack(), SimpleFluid.of(Fluids.WATER).getDefaultStack(FluidVolumes.BOTTLE)))
+            .entries((context, entries) -> {
+                streamContainers().map(Item::getDefaultStack).forEach(container -> {
+                    streamFluids().flatMap(fluid -> fluid.getDefaultStacks(container)).forEach(entries::add);
+                });
             }));
     RegistryKey<ItemGroup> WEAPONS = register("weapons", FabricItemGroup.builder()
-            .icon(PSItems.MOLOTOV_COCKTAIL::getDefaultStack)
+            .icon(() -> ItemFluids.set(PSItems.MOLOTOV_COCKTAIL.getDefaultStack(), PSFluids.GASOLINE.getDefaultStack(FluidVolumes.BOTTLE)))
             .entries((context, entries) -> {
-                if (!Psychedelicraft.getConfig().balancing.disableMolotovs) {
-                    appendAllFluids(PSItems.MOLOTOV_COCKTAIL, entries);
+                if (!Psychedelicraft.getConfig().disableMolotovs.get()) {
+                    streamFluids().flatMap(fluid -> fluid.getDefaultStacks(PSItems.MOLOTOV_COCKTAIL.getDefaultStack())).forEach(entries::add);
                 }
             }));
 
-    private static void appendAllFluids(FluidContainer item, ItemGroup.Entries entries) {
-        SimpleFluid.all().forEach(fluid -> {
-            if (fluid.isSuitableContainer(item)) {
-                fluid.getDefaultStacks(item, entries::add);
-            }
-        });
+    private static Stream<Item> streamContainers() {
+        return Stream.of(PSItems.STONE_CUP, PSItems.WOODEN_MUG, PSItems.GLASS_CHALICE, PSItems.SHOT_GLASS, PSItems.BOTTLE, Items.BUCKET, Items.BOWL, Items.GLASS_BOTTLE);
+    }
+
+    private static Stream<SimpleFluid> streamFluids() {
+        return Stream.concat(Stream.of(PSFluids.EMPTY), Stream.concat(
+                Stream.of(Fluids.WATER, Fluids.LAVA).map(SimpleFluid::of),
+                SimpleFluid.REGISTRY.stream().filter(i -> !i.isEmpty())
+        )).distinct();
     }
 
     static RegistryKey<ItemGroup> register(String name, ItemGroup.Builder builder) {

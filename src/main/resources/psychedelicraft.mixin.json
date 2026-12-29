@@ -2,23 +2,29 @@
     "required": true,
     "minVersion": "0.7",
     "package": "ivorius.psychedelicraft.mixin",
+    "plugin" : "ivorius.psychedelicraft.PsychedelicraftMixinPlugin",
     "refmap": "psychedelicraft.mixin.refmap.json",
     "compatibilityLevel": "JAVA_16",
     "mixins": [
+      "MixinAbstractBlockSettings",
       "MixinAbstractFurnaceBlockEntity",
       "MixinEntity",
+      "MixinFluidState",
+      "MixinItemEntity",
       "MixinLivingEntity",
       "MixinPlayerEntity",
       "MixinStructurePool",
       "MixinVillagerEntity",
       "MixinVoxelShape",
       "MixinHungerManager",
-      "MixinBlockEntityType"
+      "MixinBlockEntityType",
+      "compat.MixinNbtPredicate"
     ],
     "client": [
       "client.MixinCamera",
-      "client.MixinEntityRenderDispatcher",
+      "client.MixinClientRecipeBook",
       "client.MixinChatScreen",
+      "client.MixinEntityRenderDispatcher",
       "client.MixinMouse",
       "client.MixinShaderProgram",
       "client.MixinSoundSystem",
@@ -27,6 +33,13 @@
       "client.MixinHeldItemRenderer",
       "client.MixinInGameHud",
       "client.MixinItemModels",
-      "client.MixinLivingEntityRenderer"
+      "client.MixinLivingEntityRenderer",
+      "client.SoundsAccessor",
+      "client.sodium.MixinGlProgram",
+      "client.sodium.MixinGlProgram_Builder",
+      "client.sodium.MixinShaderLoader",
+      "client.sodium.JellySquidSpriteUtil",
+      "client.iris.MixinProgramSource",
+      "client.iris.MixinCommonUniforms"
     ]
 }

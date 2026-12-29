@@ -2,16 +2,15 @@ package ivorius.psychedelicraft;
 
 import java.util.ArrayList;
 import java.util.List;
-
 import org.jetbrains.annotations.Nullable;
 
-import net.fabricmc.fabric.api.event.registry.DynamicRegistrySetupCallback;
 import net.minecraft.entity.Entity;
+import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.damage.DamageSource;
 import net.minecraft.entity.damage.DamageType;
-import net.minecraft.registry.Registry;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.registry.RegistryKeys;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.World;
 
 public interface PSDamageTypes {
@@ -28,6 +27,9 @@ public interface PSDamageTypes {
     RegistryKey<DamageType> MOLOTOV = register("molotov");
     RegistryKey<DamageType> SELF_MOLOTOV = register("self_molotov");
     RegistryKey<DamageType> OVERDOSE = register("overdose");
+    RegistryKey<DamageType> TEETH_GRINDING = register("teeth_grinding");
+    RegistryKey<DamageType> GLASS_SHARD = register("glass_shard");
+    RegistryKey<DamageType> CANCER = register("cancer");
 
     static RegistryKey<DamageType> molotov(Entity target, @Nullable Entity attacker) {
         return target == attacker ? SELF_MOLOTOV : MOLOTOV;
@@ -41,19 +43,32 @@ public interface PSDamageTypes {
         return new DamageSource(world.getRegistryManager().get(RegistryKeys.DAMAGE_TYPE).entryOf(type), source, attacker);
     }
 
+    static boolean damage(World world, Entity target, DamageSource source, float amount) {
+        if (target instanceof LivingEntity l) {
+            Difficulty difficulty = world.getDifficulty();
+            float health = l.getHealth();
+            amount = switch (difficulty) {
+                case PEACEFUL -> Math.min(health - 0.5F, amount);
+                case EASY -> amount * 0.5F;
+                case HARD -> amount * 0.75F;
+                case NORMAL -> amount;
+            };
+            if (world.getLevelProperties().isHardcore() && amount >= health) {
+                if (world.getRandom().nextInt(200) == 0) {
+                    amount = Math.min(health - 0.5F, amount);
+                } else {
+                    amount = (float)(health * world.getRandom().nextTriangular(0.8F, 0.3F));
+                }
+            }
+        }
+        return target.damage(source, amount);
+    }
+
     private static RegistryKey<DamageType> register(String name) {
         var key = RegistryKey.of(RegistryKeys.DAMAGE_TYPE, Psychedelicraft.id(name));
         REGISTRY.add(key);
         return key;
     }
 
-    static void bootstrap() {
-        DynamicRegistrySetupCallback.EVENT.register(registries -> {
-            registries.getOptional(RegistryKeys.DAMAGE_TYPE).ifPresent(registry -> {
-                REGISTRY.forEach(key -> {
-                    Registry.register(registry, key.getValue(), new DamageType(key.getValue().getNamespace() + "." + key.getValue().getPath(), 0));
-                });
-            });
-        });
-    }
+    static void bootstrap() {}
 }

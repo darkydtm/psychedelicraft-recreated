@@ -5,150 +5,66 @@
 
 package ivorius.psychedelicraft.entity.drug.influence;
 
-import java.util.Locale;
 import java.util.Optional;
 
-import ivorius.psychedelicraft.Psychedelicraft;
-import ivorius.psychedelicraft.entity.drug.DrugProperties;
+import org.joml.Vector3f;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+
 import ivorius.psychedelicraft.entity.drug.DrugType;
-import ivorius.psychedelicraft.util.NbtSerialisable;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.util.Identifier;
+import ivorius.psychedelicraft.util.MathUtils;
+import ivorius.psychedelicraft.util.compat.PacketCodec;
+import ivorius.psychedelicraft.util.compat.PacketCodecs;
+import net.minecraft.network.PacketByteBuf;
 
-public class DrugInfluence implements NbtSerialisable {
+public record DrugInfluence(DrugType<?> drugType, int delay, double factor, double base, double target, Optional<Vector3f> color) {
+    public static final Codec<Vector3f> COLOR_CODEC = RecordCodecBuilder.create(i -> i.group(
+            Codec.FLOAT.fieldOf("r").forGetter(Vector3f::x),
+            Codec.FLOAT.fieldOf("g").forGetter(Vector3f::y),
+            Codec.FLOAT.fieldOf("b").forGetter(Vector3f::z)
+    ).apply(i, Vector3f::new));
+    public static final PacketCodec<PacketByteBuf, Optional<Vector3f>> COLOR_PACKET_CODEC = PacketCodecs.optional(PacketCodec.tuple(
+        PacketCodecs.FLOAT, Vector3f::x,
+        PacketCodecs.FLOAT, Vector3f::y,
+        PacketCodecs.FLOAT, Vector3f::z,
+        Vector3f::new
+    ));
+    public static final Codec<DrugInfluence> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+            DrugType.REGISTRY.getCodec().fieldOf("drugType").forGetter(DrugInfluence::drugType),
+            Codec.INT.fieldOf("delay").forGetter(DrugInfluence::delay),
+            Codec.DOUBLE.fieldOf("influenceSpeed").forGetter(DrugInfluence::factor),
+            Codec.DOUBLE.fieldOf("influenceSpeedPlus").forGetter(DrugInfluence::base),
+            Codec.DOUBLE.fieldOf("maxInfluence").forGetter(DrugInfluence::target),
+            COLOR_CODEC.optionalFieldOf("color").forGetter(DrugInfluence::color)
+    ).apply(instance, DrugInfluence::new));
+    public static final PacketCodec<PacketByteBuf, DrugInfluence> PACKET_CODEC = PacketCodec.tuple(
+            PacketCodecs.registryValue(DrugType.REGISTRY.getKey()), DrugInfluence::drugType,
+            PacketCodecs.INTEGER, DrugInfluence::delay,
+            PacketCodecs.DOUBLE, DrugInfluence::factor,
+            PacketCodecs.DOUBLE, DrugInfluence::base,
+            PacketCodecs.DOUBLE, DrugInfluence::target,
+            COLOR_PACKET_CODEC, DrugInfluence::color,
+            DrugInfluence::new
+    );
 
-    public static Optional<DrugInfluence> loadFromNbt(NbtCompound compound) {
-        return InfluenceType.of(compound.getString("type")).map(type -> type.create(compound));
+    public DrugInfluence(DrugType<?> drugType, int delay, double factor, double base, double target) {
+        this(drugType, delay, factor, base, target, Optional.empty());
     }
 
-    protected DrugType drugType;
-
-    protected int delay;
-
-    protected double influenceSpeed;
-    protected double influenceSpeedPlus;
-
-    protected double maxInfluence;
-
-    private final InfluenceType type;
-
-    public DrugInfluence(DrugType drugType, int delay, double influenceSpeed, double influenceSpeedPlus, double maxInfluence) {
-        this(InfluenceType.DEFAULT, drugType, delay, influenceSpeed, influenceSpeedPlus, maxInfluence);
+    public DrugInfluence(DrugType<?> drugType, int delay, double factor, double base, double target, Vector3f color) {
+        this(drugType, delay, factor, base, target, Optional.of(color));
     }
 
-    public DrugInfluence(InfluenceType type, DrugType drugType, int delay, double influenceSpeed, double influenceSpeedPlus, double maxInfluence) {
-        this(type);
-        this.drugType = drugType;
-
-        this.delay = delay;
-
-        this.influenceSpeed = influenceSpeed;
-        this.influenceSpeedPlus = influenceSpeedPlus;
-
-        this.maxInfluence = maxInfluence;
+    public boolean isOf(DrugType<?> type) {
+        return drugType() == type;
     }
 
-    protected DrugInfluence(InfluenceType type) {
-        this.type = type;
+    public DrugInfluence copyWithTarget(double target) {
+        return new DrugInfluence(drugType, delay, factor, base, target, color);
     }
 
-    public final DrugType getDrugType() {
-        return drugType;
-    }
-
-    public boolean isOf(DrugType type) {
-        return getDrugType() == type;
-    }
-
-    public int getDelay() {
-        return delay;
-    }
-
-    public void setDelay(int delay) {
-        this.delay = delay;
-    }
-
-    public double getInfluenceSpeed() {
-        return influenceSpeed;
-    }
-
-    public void setInfluenceSpeed(double influenceSpeed) {
-        this.influenceSpeed = influenceSpeed;
-    }
-
-    public double getInfluenceSpeedPlus() {
-        return influenceSpeedPlus;
-    }
-
-    public void setInfluenceSpeedPlus(double influenceSpeedPlus) {
-        this.influenceSpeedPlus = influenceSpeedPlus;
-    }
-
-    public double getMaxInfluence() {
-        return maxInfluence;
-    }
-
-    public void setMaxInfluence(double maxInfluence) {
-        this.maxInfluence = maxInfluence;
-    }
-
-    public boolean update(DrugProperties drugProperties) {
-        if (delay > 0) {
-            delay--;
-        }
-
-        if (delay == 0 && maxInfluence > 0) {
-            double addition = Math.min(maxInfluence, influenceSpeedPlus + maxInfluence * influenceSpeed);
-
-            addToDrug(drugProperties, addition);
-            maxInfluence -= addition;
-        }
-
-        return isDone();
-    }
-
-    public void addToDrug(DrugProperties drugProperties, double value) {
-        drugProperties.addToDrug(drugType, value);
-    }
-
-    public boolean isDone() {
-        return maxInfluence <= 0.0;
-    }
-
-    @Override
-    public DrugInfluence clone() {
-        return type.create(toNbt());
-    }
-
-    @Override
-    public void fromNbt(NbtCompound compound) {
-        if (compound.contains("drugName", NbtElement.STRING_TYPE)) {
-            drugType = DrugType.REGISTRY.get(Psychedelicraft.id(compound.getString("drugName").toLowerCase(Locale.ROOT)));
-        } else {
-            drugType = DrugType.REGISTRY.get(Identifier.tryParse(compound.getString("drugType")));
-        }
-        delay = compound.getInt("delay");
-        influenceSpeed = compound.getDouble("influenceSpeed");
-        influenceSpeedPlus = compound.getDouble("influenceSpeedPlus");
-        maxInfluence = compound.getDouble("maxInfluence");
-    }
-
-    @Override
-    public void toNbt(NbtCompound compound) {
-        compound.putString("type", type.identifier());
-        compound.putString("drugType", drugType.id().toString());
-        compound.putInt("delay", delay);
-        compound.putDouble("influenceSpeed", influenceSpeed);
-        compound.putDouble("influenceSpeedPlus", influenceSpeedPlus);
-        compound.putDouble("maxInfluence", maxInfluence);
-    }
-
-    public interface DelayType {
-        int IMMEDIATE = 0;
-        int INGESTED = 15;
-        int INHALED = 20;
-        int CONTACT = 30;
-        int METABOLISED = 60;
+    public DrugInfluence copyWithDelay(int delay) {
+        return new DrugInfluence(drugType, delay, factor, base, target, color);
     }
 }

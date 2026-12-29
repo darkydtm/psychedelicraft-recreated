@@ -1,265 +1,215 @@
 package ivorius.psychedelicraft.fluid.container;
 
-import java.util.function.IntConsumer;
-
-import org.jetbrains.annotations.Nullable;
-
-import ivorius.psychedelicraft.fluid.SimpleFluid;
+import ivorius.psychedelicraft.item.component.ItemFluids;
 import ivorius.psychedelicraft.util.NbtSerialisable;
 import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant;
 import net.fabricmc.fabric.api.transfer.v1.storage.StoragePreconditions;
-import net.fabricmc.fabric.api.transfer.v1.storage.base.SingleSlotStorage;
 import net.fabricmc.fabric.api.transfer.v1.transaction.TransactionContext;
 import net.fabricmc.fabric.api.transfer.v1.transaction.base.SnapshotParticipant;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.inventory.Inventory;
 import net.minecraft.item.ItemStack;
-import net.minecraft.item.Items;
 import net.minecraft.nbt.NbtCompound;
+import net.minecraft.nbt.NbtElement;
+import net.minecraft.util.math.MathHelper;
 
 /**
  * @author Sollace
  * @since 3 Jan 2023
  */
-public class Resovoir implements NbtSerialisable, Inventory, FluidStore {
-    private FluidContainer container;
-    private MutableFluidContainer stack;
-	private final FluidStorage storage = new FluidStorage();
+public class Resovoir implements NbtSerialisable, VariantMarshal.FabricResovoir {
+    public static final Resovoir EMPTY = new Resovoir(0, (r, l) -> {}) {
+        @Override
+        public void fromNbt(NbtCompound compound) {
+
+        }
+    };
+    private ItemFluids fluids;
+    private final int capacity;
 
     private final ChangeListener changeCallback;
+	private final FluidTransfer transfer = new FluidTransfer();
 
     public Resovoir(int capacity, ChangeListener changeCallback) {
-        this.container = FluidContainer.withCapacity(Items.STONE, capacity);
-        this.stack = container.toMutable(Items.STONE.getDefaultStack());
+        this(capacity, changeCallback, ItemFluids.EMPTY);
+    }
+
+    public Resovoir(int capacity, ChangeListener changeCallback, ItemFluids fluids) {
+        this.capacity = capacity;
         this.changeCallback = changeCallback;
-    }
-
-    public SimpleFluid getFluidType() {
-        return stack.getFluid();
-    }
-
-    public void transferTo(Resovoir tank) {
-        tank.stack = stack;
-        stack = container.toMutable(Items.STONE.getDefaultStack());
+        this.fluids = fluids;
     }
 
     @Override
-    public MutableFluidContainer getContents() {
-        return stack;
+    public ItemFluids getContents() {
+        return fluids;
     }
 
-	@Override
-	public boolean isEmpty() {
-		return stack.isEmpty();
-	}
-
-	public long getCapacity() {
-		return stack.getCapacity();
-	}
-
-	public SingleSlotStorage<FluidVariant> getFluidStorage() {
-		return storage;
-	}
-
-    @Override
-    public int getMaxCountPerStack() {
-        return 1;
+    public void setContents(ItemFluids fluids) {
+        setContents(fluids, true);
     }
 
-    @Override
-    public MutableFluidContainer deposit(int levels, MutableFluidContainer input, @Nullable IntConsumer changeCallback) {
-        return input.transfer((int)Math.min(getCapacity() - getLevel(), levels), stack, levelsChange -> {
-            this.changeCallback.onFill(this, levelsChange);
-            if (changeCallback != null) {
-                changeCallback.accept(levelsChange);
-            }
-        });
-    }
-
-    @Override
-    public MutableFluidContainer drain(int levels, MutableFluidContainer output, @Nullable IntConsumer changeCallback) {
-        stack.transfer(levels, output, levelsChange -> {
-            this.changeCallback.onDrain(this);
-            if (changeCallback != null) {
-                changeCallback.accept(levelsChange);
-            }
-        });
-        return output;
-    }
-
-    @Override
-    public void clear() {
-        stack = container.toMutable(Items.STONE.getDefaultStack());
-        changeCallback.onDrain(this);
-    }
-
-    @Override
-    public int size() {
-        return 1;
-    }
-
-    @Override
-    public ItemStack getStack(int slot) {
-        return getStack();
-    }
-
-    @Override
-    public ItemStack removeStack(int slot, int count) {
-        return ItemStack.EMPTY;
-    }
-
-    @Override
-    public ItemStack removeStack(int slot) {
-        return ItemStack.EMPTY;
-    }
-
-    @Override
-    public void setStack(int slot, ItemStack stack) {
-        boolean wasEmpty = isEmpty();
-        int oldLevel = getLevel();
-        this.stack = container.toMutable(stack);
-        if (isEmpty() != wasEmpty) {
-            if (wasEmpty) {
-                changeCallback.onFill(this, getLevel());
-            } else {
-                changeCallback.onDrain(this);
-            }
-        } else if (oldLevel != getLevel()) {
-            if (oldLevel < getLevel()) {
-                changeCallback.onFill(this, getLevel() - oldLevel);
-            } else {
-                changeCallback.onDrain(this);
-            }
-        } else {
-            changeCallback.onIdle(this);
+    public void setContents(ItemFluids fluids, boolean notify) {
+        int amount = this.fluids.amount();
+        this.fluids = fluids.ofAmount(Math.min(fluids.amount(), capacity));
+        if (notify) {
+            changeCallback.onLevelChange(this, this.fluids.amount() - amount);
         }
     }
 
     @Override
-    public void markDirty() {
+    public long getCapacity() {
+        return capacity;
     }
 
-    @Override
-    public boolean canPlayerUse(PlayerEntity var1) {
-        return true;
+    public ItemStack deposit(ItemStack stack) {
+        ItemFluids.Transaction t = ItemFluids.Transaction.begin(stack);
+        deposit(t, t.capacity());
+        return t.toItemStack();
     }
 
-    @Override
-    public boolean isValid(int slot, ItemStack stack) {
-        return !FluidContainer.of(stack).getFluid(stack).isEmpty();
+    public int deposit(ItemFluids stack) {
+        if (fluids.amount() >= capacity || stack.isEmpty() || !fluids.canCombine(stack)) {
+            return 0;
+        }
+
+        int transferred = MathHelper.clamp(Math.max(0, capacity - fluids.amount()), 0, stack.amount());
+        if (transferred > 0) {
+            fluids = stack.ofAmount(fluids.amount() + transferred);
+            changeCallback.onLevelChange(this, transferred);
+        }
+
+        return transferred;
     }
 
-    @Override
-    public void toNbt(NbtCompound compound) {
-        compound.put("stack", stack.asStack().writeNbt(new NbtCompound()));
+    public ItemFluids drain(int maxAmount) {
+        ItemFluids extracted = fluids.ofAmount(Math.min(maxAmount, fluids.amount()));
+        if (extracted.amount() > 0) {
+            fluids = fluids.ofAmount(fluids.amount() - extracted.amount());
+            changeCallback.onLevelChange(this, -extracted.amount());
+        }
+
+        return extracted;
     }
 
-    @Override
-    public void fromNbt(NbtCompound compound) {
-        stack = container.toMutable(ItemStack.fromNbt(compound.getCompound("stack")));
+    public int deposit(ItemFluids.Transaction from, int maxAmount) {
+        if (fluids.amount() >= capacity || from.fluids().isEmpty() || !fluids.canCombine(from.fluids())) {
+            return 0;
+        }
+
+        ItemFluids transferred = from.withdraw(Math.min(Math.max(0, capacity - fluids.amount()), maxAmount));
+        fluids = transferred.ofAmount(fluids.amount() + transferred.amount());
+        if (transferred.amount() > 0) {
+            changeCallback.onLevelChange(this, transferred.amount());
+        }
+
+        return transferred.amount();
     }
 
-	private record FluidSnapshot(MutableFluidContainer contents, @Nullable MutableFluidContainer before) { }
+    public int withdraw(ItemFluids.Transaction output, int maxAmount) {
+        if (fluids.isEmpty() || output.fluids().amount() >= output.capacity() || !fluids.canCombine(output.fluids())) {
+            return 0;
+        }
+        int initialAmount = fluids.amount();
+        fluids = output.deposit(fluids, maxAmount);
+        int transferred = initialAmount - fluids.amount();
+        if (transferred > 0) {
+            changeCallback.onLevelChange(this, -transferred);
+        }
+        return transferred;
+    }
 
-	private final class FluidStorage extends SnapshotParticipant<FluidSnapshot> implements SingleSlotStorage<FluidVariant> {
-		@Nullable
-		private MutableFluidContainer before;
-
-		@Override
-		public long insert(FluidVariant resource, long maxAmount, TransactionContext transaction) {
-			StoragePreconditions.notBlankNotNegative(resource, maxAmount);
-			int amount = VariantMarshal.toLevels(maxAmount, stack.getCapacity() - getLevel());
-			if (amount == 0 || (!isEmpty() && !resource.equals(getResource()))) {
-				return 0;
-			}
-
-			MutableFluidContainer updated = stack.copy();
-			VariantMarshal.setFluid(updated, resource, getLevel() + amount);
-			if (!resource.equals(VariantMarshal.packFluid(updated))) {
-				return 0;
-			}
-			updateContents(updated, transaction);
-			return VariantMarshal.toDroplets(amount);
+	@Override
+	public long insert(FluidVariant resource, long maxAmount, TransactionContext transaction) {
+		StoragePreconditions.notBlankNotNegative(resource, maxAmount);
+		int accepted = (int)Math.min(maxAmount, Math.max(0, capacity - fluids.amount()));
+		if (accepted == 0 || (!fluids.isEmpty() && !resource.equals(getResource()))) {
+			return 0;
 		}
-
-		@Override
-		public long extract(FluidVariant resource, long maxAmount, TransactionContext transaction) {
-			StoragePreconditions.notBlankNotNegative(resource, maxAmount);
-			int amount = VariantMarshal.toLevels(maxAmount, getLevel());
-			if (amount == 0 || !resource.equals(getResource())) {
-				return 0;
-			}
-
-			updateContents(stack.copy().decrement(amount), transaction);
-			return VariantMarshal.toDroplets(amount);
+		ItemFluids incoming = ItemFluids.of(resource, accepted);
+		if (!resource.equals(incoming.toTransferVariant())) {
+			return 0;
 		}
+		transfer.updateContents(incoming.ofAmount(fluids.amount() + accepted), transaction);
+		return accepted;
+	}
 
-		@Override
-		public boolean isResourceBlank() {
-			return isEmpty();
+	@Override
+	public long extract(FluidVariant resource, long maxAmount, TransactionContext transaction) {
+		StoragePreconditions.notBlankNotNegative(resource, maxAmount);
+		int provided = (int)Math.min(maxAmount, fluids.amount());
+		if (provided == 0 || !resource.equals(getResource())) {
+			return 0;
 		}
+		transfer.updateContents(fluids.ofAmount(fluids.amount() - provided), transaction);
+		return provided;
+	}
 
-		@Override
-		public FluidVariant getResource() {
-			return VariantMarshal.packFluid(stack);
-		}
+	private record Snapshot(ItemFluids contents, ItemFluids beforeTransfer) { }
 
-		@Override
-		public long getAmount() {
-			return VariantMarshal.toDroplets(getLevel());
-		}
+	private final class FluidTransfer extends SnapshotParticipant<Snapshot> {
+		private ItemFluids beforeTransfer;
 
-		@Override
-		public long getCapacity() {
-			return VariantMarshal.toDroplets(stack.getCapacity());
-		}
-
-		private void updateContents(MutableFluidContainer updated, TransactionContext transaction) {
-			// replace the contents instead of mutating the values held by snapshots
+		private void updateContents(ItemFluids updated, TransactionContext transaction) {
 			updateSnapshots(transaction);
-			if (before == null) {
-				before = stack;
+			if (beforeTransfer == null) {
+				beforeTransfer = fluids;
 			}
-			stack = updated;
+			fluids = updated;
 		}
 
 		@Override
-		protected FluidSnapshot createSnapshot() {
-			return new FluidSnapshot(stack, before);
+		protected Snapshot createSnapshot() {
+			return new Snapshot(fluids, beforeTransfer);
 		}
 
 		@Override
-		protected void readSnapshot(FluidSnapshot snapshot) {
-			stack = snapshot.contents();
-			before = snapshot.before();
+		protected void readSnapshot(Snapshot snapshot) {
+			fluids = snapshot.contents();
+			beforeTransfer = snapshot.beforeTransfer();
 		}
 
 		@Override
 		protected void onFinalCommit() {
-			MutableFluidContainer original = before;
-			before = null;
-			int difference = getLevel() - original.getLevel();
-			if (!original.isEmpty() && !isEmpty() && !VariantMarshal.packFluid(original).equals(getResource())) {
-				changeCallback.onReplace(Resovoir.this);
-			} else if (difference < 0) {
-				changeCallback.onDrain(Resovoir.this);
-			} else if (difference > 0) {
-				changeCallback.onFill(Resovoir.this, difference);
+			ItemFluids previous = beforeTransfer;
+			beforeTransfer = null;
+			if (!fluids.equals(previous)) {
+				int change = fluids.amount() - previous.amount();
+				if (!previous.isEmpty() && !fluids.isEmpty() && !previous.toTransferVariant().equals(getResource())) {
+					changeCallback.onReplace(Resovoir.this, change);
+				} else {
+					changeCallback.onLevelChange(Resovoir.this, change);
+				}
 			}
 		}
 	}
 
-    public interface ChangeListener {
-        void onDrain(Resovoir resovoir);
-
-        void onFill(Resovoir resovoir, int amountFilled);
-
-		default void onReplace(Resovoir resovoir) {
-			onFill(resovoir, resovoir.getLevel());
-		}
-
-        default void onIdle(Resovoir resovoir) {
-
+    public void clear() {
+        int amount = fluids.amount();
+        fluids = ItemFluids.EMPTY;
+        if (amount > 0) {
+            changeCallback.onLevelChange(this, -amount);
         }
     }
+
+    @Override
+    public void toNbt(NbtCompound compound) {
+        compound.put("fluid", fluids.encode());
+    }
+
+    @Override
+    public void fromNbt(NbtCompound compound) {
+        if (compound.contains("stack", NbtElement.COMPOUND_TYPE)) {
+            fluids = ItemFluids.of(ItemStack.fromNbt(compound.getCompound("stack")));
+        } else {
+            fluids = ItemFluids.decode(compound.get("fluid"));
+        }
+    }
+
+    public interface ChangeListener {
+        void onLevelChange(Resovoir resovoir, int change);
+
+		default void onReplace(Resovoir resovoir, int change) {
+			onLevelChange(resovoir, change);
+		}
+    }
+
 }

@@ -6,11 +6,13 @@
 package ivorius.psychedelicraft.item;
 
 import ivorius.psychedelicraft.entity.MolotovCocktailEntity;
-import ivorius.psychedelicraft.fluid.Combustable;
-import ivorius.psychedelicraft.fluid.ConsumableFluid.ConsumptionType;
+import ivorius.psychedelicraft.fluid.ConsumableFluid;
+import ivorius.psychedelicraft.fluid.FluidVolumes;
+import ivorius.psychedelicraft.item.component.ItemFluids;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.registry.tag.FluidTags;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.stat.Stats;
@@ -19,9 +21,9 @@ import net.minecraft.util.*;
 import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.World;
 
-public class MolotovCocktailItem extends BottleItem {
-    public MolotovCocktailItem(Settings settings, int capacity) {
-        super(settings, capacity, 0, ConsumptionType.DRINK);
+public class MolotovCocktailItem extends TintedGlassBottleItem {
+    public MolotovCocktailItem(Settings settings) {
+        super(settings, FluidVolumes.BOTTLE, DEFAULT_MAX_USE_TIME, ConsumableFluid.ConsumptionType.DRINK);
     }
 
     @Override
@@ -67,21 +69,22 @@ public class MolotovCocktailItem extends BottleItem {
 
     @Override
     public Text getName(ItemStack stack) {
-        if (getFluid(stack).isEmpty()) {
+        if (ItemFluids.of(stack).isEmpty()) {
             return Text.translatable(getTranslationKey(stack) + ".empty");
+        }
+        if (ItemFluids.of(stack).isIn(FluidTags.LAVA)) {
+            return Text.translatable(getTranslationKey(stack) + ".lava");
         }
 
         return Text.translatable(getTranslationKey(stack) + ".quality." + getQuality(stack));
     }
 
     private int getQuality(ItemStack stack) {
-        if (getFluid(stack) instanceof Combustable exploding) {
-            float explStr = exploding.getExplosionStrength(stack) * 0.8f;
-            float fireStr = exploding.getFireStrength(stack) * 0.6f;
+        ItemFluids fluids = ItemFluids.of(stack);
 
-            return MathHelper.clamp(MathHelper.floor((fireStr + explStr) + 0.5f), 0, 7);
-        }
+        float explStr = fluids.fluid().getExplosionStrength(fluids) * 0.8f;
+        float fireStr = fluids.fluid().getFireStrength(fluids) * 0.6f;
 
-        return 0;
+        return MathHelper.clamp(MathHelper.floor((fireStr + explStr) + 0.5f), 0, 7);
     }
 }

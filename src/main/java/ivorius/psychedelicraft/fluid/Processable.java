@@ -8,14 +8,28 @@ package ivorius.psychedelicraft.fluid;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
-import ivorius.psychedelicraft.fluid.container.MutableFluidContainer;
+import com.mojang.serialization.Codec;
+
 import ivorius.psychedelicraft.fluid.container.Resovoir;
+import ivorius.psychedelicraft.item.component.ItemFluids;
+import ivorius.psychedelicraft.item.component.PSComponents;
+import ivorius.psychedelicraft.util.PacketCodecUtils;
+import ivorius.psychedelicraft.util.compat.PacketCodec;
+import ivorius.psychedelicraft.util.compat.StackCompat;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.PacketByteBuf;
+import net.minecraft.client.item.TooltipContext;
+import net.minecraft.inventory.Inventory;
 import net.minecraft.text.Text;
+import net.minecraft.util.Formatting;
+import net.minecraft.util.Identifier;
+import net.minecraft.util.StringIdentifiable;
+import net.minecraft.util.math.Direction;
 
 /**
- * A fluid that can processed in the correct container, e.g. distillery.
+ * A fluid that can processed in the correct container, e.g. distiller.
  */
 public interface Processable {
     /**
@@ -37,34 +51,53 @@ public interface Processable {
      * @param stack The fluid currently being distilled.
      * @param output Consumer for byproducts of the conversion process
      */
-    void process(Resovoir tank, ProcessType type, ByProductConsumer output);
+    void process(Context context, ProcessType type, ByProductConsumer output);
 
-    void getProcessStages(ProcessType type, ProcessStageConsumer consumer);
+    Stream<Process> getProcesses();
 
     default ProcessType modifyProcess(Resovoir tank, ProcessType type) {
         return type;
     }
 
-    interface ProcessStageConsumer {
-        void accept(int time, int change,
-                Function<ItemStack, List<ItemStack>> from,
-                Function<ItemStack, List<ItemStack>> to
-        );
-    }
+    record Process(SimpleFluid fluid, Identifier id, List<Transition> transitions) {}
+
+    record Transition(
+            ProcessType type,
+            int time,
+            int multiplier,
+            Function<ItemFluids, ItemFluids> input,
+            Function<ItemFluids, ItemFluids> output
+    ) {}
 
     interface ByProductConsumer {
         void accept(ItemStack stack);
 
-        void accept(MutableFluidContainer fluid);
+        void accept(ItemFluids stack);
     }
 
-    enum ProcessType {
+    interface Context extends Inventory {
+        default Resovoir getTankOnSide(Direction direction) {
+            return getPrimaryTank();
+        }
+
+        default List<Resovoir> getAuxiliaryTanks() {
+            return List.of(getPrimaryTank());
+        }
+
+        default int getTotalFluidVolume() {
+            return getAuxiliaryTanks().stream().mapToInt(r -> r.getContents().amount()).sum();
+        }
+
+        Resovoir getPrimaryTank();
+    }
+
+    enum ProcessType implements StringIdentifiable {
         /**
          * Nothing is happening, probably due to unmet requirements
          */
         IDLE,
         /**
-         * When processed in a distillery, used to increase the purity (proof) of existing liquers.
+         * When processed in a distiller, used to increase the purity (proof) of existing liquors.
          */
         DISTILL,
         /**
@@ -80,17 +113,24 @@ public interface Processable {
          */
         ACETIFY,
         /**
-         * When processed in the evaporator, used to chemically extract purified substances
+         * When a hot fluid is placed in a vat/mash tub it will slowly cool back to its base form
+         */
+        COOL,
+        /**
+         * When processed in the benzene burner, used to chemically extract purified substances
          */
         PURIFY,
         /**
-         * When fluids of differing types are mixed in a flask, used to change their properties when they combine.
+         * When slurry is left to sit for a long time it will separate into water and solids
          */
-        REACT;
+        SEPARATE;
 
         private final String name = name().toLowerCase(Locale.ROOT);
         private final Text status = Text.translatable("fluid.status." + name);
         private final String timeLabel = "time.until." + name;
+
+        public static final Codec<ProcessType> CODEC = StringIdentifiable.createCodec(ProcessType::values);
+        public static final PacketCodec<PacketByteBuf, ProcessType> PACKET_CODEC = PacketCodecUtils.ofEnum(ProcessType.class);
 
         public Text getStatus() {
             return status;
@@ -98,6 +138,18 @@ public interface Processable {
 
         public String getTimeLabelTranslationKey() {
             return timeLabel;
+        }
+
+        @Override
+        public String asString() {
+            return name;
+        }
+
+        public static void appendTooltip(ItemStack stack, TooltipContext context, List<Text> tooltip) {
+            Processable.ProcessType processType = StackCompat.get(stack, PSComponents.PROCESS_TYPE);
+            if (processType != null) {
+                tooltip.add(Text.translatable("psychedelicraft.container.process_type." + processType.asString()).formatted(Formatting.BLUE));
+            }
         }
     }
 }

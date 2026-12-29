@@ -1,11 +1,18 @@
 package ivorius.psychedelicraft.recipe;
 
-import java.util.List;
+import com.google.gson.JsonObject;
+import com.mojang.datafixers.util.Pair;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.JsonOps;
+import com.mojang.serialization.MapCodec;
 
 import ivorius.psychedelicraft.Psychedelicraft;
-import net.fabricmc.fabric.api.loot.v2.LootTableEvents;
-import net.minecraft.loot.LootTable;
+import ivorius.psychedelicraft.recipe.ingredient.PSIngredients;
+import ivorius.psychedelicraft.util.compat.PacketCodec;
+import net.minecraft.network.PacketByteBuf;
 import net.minecraft.recipe.*;
+import net.minecraft.registry.Registries;
+import net.minecraft.registry.Registry;
 import net.minecraft.util.Identifier;
 
 /**
@@ -13,32 +20,67 @@ import net.minecraft.util.Identifier;
  * @since 5 Jan 2023
  */
 public interface PSRecipes {
-    RecipeSerializer<FillRecepticalRecipe> FILL_RECEPTICAL = RecipeSerializer.register("psychedelicraft:fill_receptical", new FillRecepticalRecipe.Serializer());
-    RecipeSerializer<ChangeRecepticalRecipe> CHANGE_RECEPTICAL = RecipeSerializer.register("psychedelicraft:change_receptical", new ChangeRecepticalRecipe.Serializer());
-    RecipeSerializer<PouringRecipe> POUR_DRINK = RecipeSerializer.register("psychedelicraft:pour_drink", new SpecialRecipeSerializer<>(PouringRecipe::new));
-    RecipeSerializer<SmeltingFluidRecipe> SMELTING_RECEPTICAL = RecipeSerializer.register("psychedelicraft:smelting_receptical", new SmeltingFluidRecipe.Serializer());
-    RecipeSerializer<ShapedRecipe> CRAFTING_SHAPED = RecipeSerializer.register("psychedelicraft:crafting_shaped", new BottleRecipe.Serializer());
-    RecipeSerializer<FluidAwareShapelessRecipe> SHAPELESS_FLUID = RecipeSerializer.register("psychedelicraft:shapeless_fluid", new FluidAwareShapelessRecipe.Serializer());
+    Serializer<MixingRecipe> FILL_RECEPTICAL = serializer("fill_receptical", new Serializer<>(MixingRecipe.CODEC, MixingRecipe.PACKET_CODEC));
+    Serializer<ChangeRecepticalRecipe> CHANGE_RECEPTICAL = serializer("change_receptical", new Serializer<>(ChangeRecepticalRecipe.CODEC, ChangeRecepticalRecipe.PACKET_CODEC));
+    RecipeSerializer<PouringRecipe> CRAFTING_POURING = serializer("crafting_pouring", new SpecialRecipeSerializer<>(PouringRecipe::new));
+    Serializer<SmeltingFluidRecipe> SMELTING_RECEPTICAL = serializer("smelting_receptical", new Serializer<>(SmeltingFluidRecipe.CODEC, SmeltingFluidRecipe.PACKET_CODEC));
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    RecipeSerializer<BottleRecipe> CRAFTING_SHAPED = serializer("crafting_shaped", (RecipeSerializer)new BottleRecipe.Serializer());
+    Serializer<FluidAwareShapelessRecipe> CRAFTING_SHAPELESS_FLUID = serializer("crafting_shapeless_fluid", new Serializer<>(FluidAwareShapelessRecipe.CODEC, FluidAwareShapelessRecipe.PACKET_CODEC));
 
-    RecipeType<MashingRecipe> MASHING_TYPE = RecipeType.register("psychedelicraft:mashing");
-    RecipeSerializer<MashingRecipe> MASHING = RecipeSerializer.register("psychedelicraft:mashing", new MashingRecipe.Serializer());
+    RecipeType<MashingRecipe> MASHING_TYPE = type("mashing");
+    Serializer<MashingRecipe> MASHING = serializer("mashing", new Serializer<>(MashingRecipe.CODEC, MashingRecipe.PACKET_CODEC));
 
-    RecipeType<DryingRecipe> DRYING_TYPE = RecipeType.register("psychedelicraft:drying");
-    RecipeSerializer<DryingRecipe> DRYING = RecipeSerializer.register("psychedelicraft:drying", new DryingRecipe.Serializer(200));
+    RecipeType<BunsenBurnerRecipe> CHEMISTRY = type("chemistry");
+    Serializer<ReactingRecipe> REACTING = serializer("reacting", new Serializer<>(ReactingRecipe.CODEC, ReactingRecipe.PACKET_CODEC));
 
-    static void bootstrap() {
-        LootTableEvents.MODIFY.register((res, manager, id, supplier, setter) -> {
-            if (!"minecraft".contentEquals(id.getNamespace())) {
-                return;
-            }
-            LootTable table = manager.getLootTable(new Identifier("psychedelicraftmc", id.getPath()));
-            if (table != LootTable.EMPTY) {
-                final boolean isVillagerChest = id.getPath().contains("village");
-                if ((isVillagerChest || Psychedelicraft.getConfig().balancing.worldGeneration.villageChests())
-                || (!isVillagerChest || Psychedelicraft.getConfig().balancing.worldGeneration.dungeonChests())) {
-                    supplier.pools(List.of(table.pools));
-                }
+    RecipeType<DryingRecipe> DRYING_TYPE = type("drying");
+    Serializer<DryingRecipe> DRYING = serializer("drying", new Serializer<>(DryingRecipe.CODEC, DryingRecipe.PACKET_CODEC));
+
+    RecipeType<HardeningRecipe> TRAY = type("tray");
+    Serializer<HardeningRecipe> HARDENING = serializer("hardening", new Serializer<>(HardeningRecipe.CODEC, HardeningRecipe.PACKET_CODEC));
+
+    static <T extends Recipe<?>> RecipeType<T> type(String name) {
+        Identifier id = Psychedelicraft.id(name);
+        return Registry.register(Registries.RECIPE_TYPE, id, new RecipeType<T>() {
+            @Override
+            public String toString() {
+                return id.toString();
             }
         });
+    }
+
+    static <S extends RecipeSerializer<T>, T extends Recipe<?>> S serializer(String name, S serializer) {
+        return Registry.register(Registries.RECIPE_SERIALIZER, Psychedelicraft.id(name), serializer);
+    }
+
+    static void bootstrap() {
+        PSIngredients.bootstrap();
+    }
+
+    record Serializer<T extends Recipe<?>> (
+            Codec<T> codec,
+            PacketCodec<PacketByteBuf, T> packetCodec
+        ) implements RecipeSerializer<T> {
+
+        public Serializer(MapCodec<T> codec, PacketCodec<PacketByteBuf, T> packetCodec) {
+            this(codec.codec(), packetCodec);
+        }
+
+        @Override
+        public T read(Identifier id, JsonObject json) {
+            json.addProperty("id", id.toString());
+            return codec.decode(JsonOps.INSTANCE, json).result().map(Pair::getFirst).orElseThrow();
+        }
+
+        @Override
+        public T read(Identifier id, PacketByteBuf buf) {
+            return packetCodec.decode(buf);
+        }
+
+        @Override
+        public void write(PacketByteBuf buf, T recipe) {
+            packetCodec.encode(buf, recipe);
+        }
     }
 }

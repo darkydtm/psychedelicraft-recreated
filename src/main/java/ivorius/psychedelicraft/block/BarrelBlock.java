@@ -6,14 +6,12 @@
 package ivorius.psychedelicraft.block;
 
 import java.util.Map;
-
-import org.jetbrains.annotations.Nullable;
-
 import ivorius.psychedelicraft.block.entity.BarrelBlockEntity;
 import ivorius.psychedelicraft.block.entity.PSBlockEntities;
 import ivorius.psychedelicraft.fluid.*;
-import ivorius.psychedelicraft.fluid.container.FluidContainer;
 import ivorius.psychedelicraft.fluid.container.Resovoir;
+import ivorius.psychedelicraft.item.component.FluidCapacity;
+import ivorius.psychedelicraft.item.component.ItemFluids;
 import ivorius.psychedelicraft.screen.FluidContraptionScreenHandler;
 import ivorius.psychedelicraft.screen.PSScreenHandlers;
 import net.minecraft.block.*;
@@ -21,7 +19,10 @@ import net.minecraft.block.entity.*;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemPlacementContext;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.Items;
 import net.minecraft.screen.ScreenHandlerType;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.state.StateManager;
 import net.minecraft.state.property.BooleanProperty;
 import net.minecraft.state.property.DirectionProperty;
@@ -34,8 +35,9 @@ import net.minecraft.util.shape.VoxelShape;
 import net.minecraft.util.shape.VoxelShapes;
 import net.minecraft.world.BlockView;
 import net.minecraft.world.World;
+import net.minecraft.world.event.GameEvent;
 
-public class BarrelBlock extends BlockWithFluid<BarrelBlockEntity> {
+public class BarrelBlock extends FluidMachineBlock<BarrelBlockEntity> {
     public static final int MAX_TAP_AMOUNT = FluidVolumes.BUCKET;
     public static final DirectionProperty FACING = Properties.HOPPER_FACING;
     public static final BooleanProperty TAPPED = BooleanProperty.of("tapped");
@@ -67,7 +69,16 @@ public class BarrelBlock extends BlockWithFluid<BarrelBlockEntity> {
     }
 
     @Override
-    @Deprecated
+    protected BlockEntityType<BarrelBlockEntity> getBlockEntityType() {
+        return PSBlockEntities.BARREL;
+    }
+
+    @Override
+    protected ScreenHandlerType<FluidContraptionScreenHandler<BarrelBlockEntity>> getScreenHandlerType() {
+        return PSScreenHandlers.BARREL;
+    }
+
+    @Override
     public BlockRenderType getRenderType(BlockState state) {
         return BlockRenderType.ENTITYBLOCK_ANIMATED;
     }
@@ -95,51 +106,77 @@ public class BarrelBlock extends BlockWithFluid<BarrelBlockEntity> {
 
     @Override
     protected ActionResult onInteract(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BarrelBlockEntity blockEntity) {
-        if (!state.get(TAPPED) || state.get(FACING).getAxis() == Axis.Y) {
-            return ActionResult.FAIL;
+        ItemStack stack = player.getStackInHand(hand);
+
+        if (stack.isOf(Items.STICK)) {
+            world.playSound(player, pos, SoundEvents.BLOCK_BARREL_CLOSE, SoundCategory.BLOCKS);
+            world.emitGameEvent(player, GameEvent.BLOCK_OPEN, pos);
+            world.setBlockState(pos, state.with(FACING, state.get(FACING).getAxis() == Axis.Y ? player.getHorizontalFacing().getOpposite() : Direction.DOWN));
+            return ActionResult.SUCCESS;
         }
 
-        ItemStack stack = player.getStackInHand(hand);
-        if (stack.getItem() instanceof FluidContainer container) {
+        int capacity = FluidCapacity.get(stack);
+        if (!state.get(TAPPED) || state.get(FACING).getAxis() == Axis.Y || capacity == 0) {
+            return ActionResult.PASS;
+        }
 
-            if (container.getLevel(stack) < container.getMaxCapacity(stack)) {
+        if (ItemFluids.of(stack).amount() < capacity) {
+            Resovoir tank = blockEntity.getTankOnSide(Direction.DOWN);
+            if (tank.getContents().amount() > 0 && stack.isIn(tank.getContents().fluid().getPreferredContainerTag())) {
+                if (!world.isClient) {
 
-                Resovoir tank = blockEntity.getTankOnSide(Direction.DOWN);
-                if (tank.getLevel() > 0 && tank.getFluidType().isSuitableContainer(container)) {
-                    if (!world.isClient) {
+                    ItemFluids.Transaction t = ItemFluids.Transaction.begin(stack.copyWithCount(1));
+
+                    if (tank.withdraw(t, MAX_TAP_AMOUNT) > 0) {
                         if (stack.getCount() > 1) {
-                            player.getInventory().offerOrDrop(tank.drain(MAX_TAP_AMOUNT, stack.split(1)));
+                            stack.decrement(1);
+                            player.getInventory().offerOrDrop(t.toItemStack());
                         } else {
-                            player.setStackInHand(hand, tank.drain(MAX_TAP_AMOUNT, stack.split(1)));
+                            player.setStackInHand(hand, t.toItemStack());
                         }
-
-                        blockEntity.timeLeftTapOpen = 20;
-                        blockEntity.markForUpdate();
                     }
 
-                    return ActionResult.SUCCESS;
-                }
-            }
+                    blockEntity.setTapOpenTicks(20);
+                    blockEntity.markForUpdate();
 
-            return ActionResult.FAIL;
+                    Direction updateDirection = state.get(BarrelBlock.FACING).getOpposite();
+                    if (updateDirection.getAxis() != Axis.Y) {
+                        world.updateNeighborsExcept(pos.offset(updateDirection), this, updateDirection.getOpposite());
+                    }
+                }
+
+                return ActionResult.SUCCESS;
+            }
         }
 
-        return ActionResult.PASS;
+        return ActionResult.FAIL;
     }
 
     @Override
-    protected BlockEntityType<BarrelBlockEntity> getBlockEntityType() {
-        return PSBlockEntities.BARREL;
+    public boolean emitsRedstonePower(BlockState state) {
+        return state.get(FACING).getAxis() != Axis.Y;
     }
 
     @Override
-    protected ScreenHandlerType<FluidContraptionScreenHandler<BarrelBlockEntity>> getScreenHandlerType() {
-        return PSScreenHandlers.BARREL;
+    public int getWeakRedstonePower(BlockState state, BlockView world, BlockPos pos, Direction direction) {
+        // only output at the back
+        if (direction != state.get(FACING)) {
+            return 0;
+        }
+        // signal 0-15 to indicate progress
+        return super.getWeakRedstonePower(state, world, pos, direction);
     }
 
     @Override
-    @Nullable
-    public <Q extends BlockEntity> BlockEntityTicker<Q> getTicker(World world, BlockState state, BlockEntityType<Q> type) {
-        return world.isClient ? checkType(type, getBlockEntityType(), (w, p, s, entity) -> entity.tickAnimations()) : super.getTicker(world, state, type);
+    public int getStrongRedstonePower(BlockState state, BlockView world, BlockPos pos, Direction direction) {
+        // only output at the back
+        if (direction != state.get(FACING)) {
+            return 0;
+        }
+        // signal 15 = Someone is using it
+        if (world.getBlockEntity(pos, getBlockEntityType()).map(BarrelBlockEntity::getTapOpenTicks).orElse(0) > 0) {
+            return 15;
+        }
+        return 0;
     }
 }

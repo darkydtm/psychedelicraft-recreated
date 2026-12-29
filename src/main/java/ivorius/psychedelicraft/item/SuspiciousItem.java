@@ -46,7 +46,7 @@ public class SuspiciousItem extends Item {
     }
 
     @Override
-    public void appendTooltip(ItemStack stack, @Nullable World world, List<Text> tooltip, TooltipContext context) {
+    public void appendTooltip(ItemStack stack, World world, List<Text> tooltip, TooltipContext context) {
         getHallucinatedItem().ifPresent(item -> {
             item.appendTooltip(item.getDefaultStack(), world, tooltip, context);
         });

@@ -38,14 +38,17 @@ public class DryingTableScreen extends HandledScreen<DryingTableScreenHandler> {
         drawMouseoverTooltip(context, mouseX, mouseY);
 
         if (handler.getCursorStack().isEmpty() && (focusedSlot == null || !focusedSlot.hasStack())) {
-            int centerX = (width - backgroundWidth) / 2 + backgroundWidth;
-            int centerY = (height - backgroundHeight) / 2;
-
-            if (mouseX > centerX - 30 && mouseX < centerX
-                    && mouseY > centerY && mouseY < centerY + 30) {
-
+            if (mouseX > x + backgroundWidth - 30 && mouseX < x + backgroundWidth && mouseY > y && mouseY < y + 30) {
                 context.drawTooltip(textRenderer, Text.translatable("block.psychedelicraft.drying_table.daylight", (int)(handler.getHeatRatio() * 100)), mouseX, mouseY);
             }
+
+            if (mouseX > x + 90 && mouseX < x + 115 && mouseY > y + 35 && mouseY < y + 50) {
+                context.drawTooltip(textRenderer, Text.translatable("block.psychedelicraft.drying_table.cooking", (int)(handler.getProgress() * 100)), mouseX, mouseY);
+            }
+        }
+        int timeRemaining = handler.getTimeRemaining();
+        if (timeRemaining != 0) {
+            context.drawText(this.textRenderer, Text.literal(StringHelper.formatTicks(timeRemaining)), x + 90, y + 50, Colors.GRAY, false);
         }
     }
 
@@ -66,7 +69,7 @@ public class DryingTableScreen extends HandledScreen<DryingTableScreenHandler> {
         int progress = (int)(handler.getProgress() * 24); //Max 24, progress
         context.drawTexture(TEXTURE, centerX + 88, centerY + 34, 176, 42, progress + 1, 16);
 
-        int heat = (int) (handler.getHeatRatio() * 20); //Max 20, sun
-        context.drawTexture(TEXTURE, centerX + 148, centerY + 6 + (20 - heat), 176, 21 + (20 - heat), 20, heat);
+        int heat = (int) (handler.getHeatRatio() * 21); //Max 20, sun
+        context.drawTexture(TEXTURE, centerX + 148, centerY + 6 + (21 - heat), 176, 21 + (21 - heat), 21, heat);
     }
 }

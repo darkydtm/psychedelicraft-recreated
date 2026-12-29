@@ -15,11 +15,12 @@ import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.fluid.FluidState;
 import net.minecraft.item.ItemStack;
 import net.minecraft.screen.PlayerScreenHandler;
+import net.minecraft.util.Colors;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.Box;
 import net.minecraft.util.math.Direction;
-import net.minecraft.util.math.MathHelper;
-import ivorius.psychedelicraft.fluid.*;
-import ivorius.psychedelicraft.fluid.container.Resovoir;
+import net.minecraft.util.shape.VoxelShape;
+import ivorius.psychedelicraft.item.component.ItemFluids;
 import ivorius.psychedelicraft.util.MathUtils;
 
 import org.jetbrains.annotations.Nullable;
@@ -31,8 +32,7 @@ import org.joml.Vector4f;
  * Updated by Sollace on 5 Jan 2023
  */
 public class FluidBoxRenderer {
-    private static final TextureBounds DEFAULT_BOUNDS = new TextureBounds(0, 0, 1, 1);
-    private static final float[] DEFAULT_COLOR = new float[] {1, 1, 1, 1};
+    public static final Direction[] ALL = Direction.values();
     private static final Vector4f POSITION_VECTOR = new Vector4f(0, 0, 0, 1);
     private static final FluidBoxRenderer INSTANCE = new FluidBoxRenderer();
 
@@ -44,12 +44,13 @@ public class FluidBoxRenderer {
     private int light = 0;
     private int overlay = 0;
 
-    private TextureBounds sprite = DEFAULT_BOUNDS;
+    @Nullable
+    private Sprite sprite;
 
     @Nullable
     private VertexConsumer buffer;
 
-    private float[] color = DEFAULT_COLOR;
+    private int color = Colors.WHITE;
 
     @Nullable
     private Matrix4f position;
@@ -76,16 +77,16 @@ public class FluidBoxRenderer {
         return this;
     }
 
-    public FluidBoxRenderer texture(VertexConsumerProvider vertices, Resovoir tank) {
-        SimpleFluid fluid = tank.getFluidType();
-
-        if (fluid.isEmpty()) {
-            texture(vertices, tank.getStack());
+    public FluidBoxRenderer texture(VertexConsumerProvider vertices, ItemFluids fluids) {
+        if (fluids.isEmpty()) {
+            sprite = null;
+            buffer = vertices.getBuffer(RenderLayer.getEntityTranslucent(PlayerScreenHandler.BLOCK_ATLAS_TEXTURE));
+            color = Colors.WHITE;
         } else {
-            FluidAppearance appearance = FluidAppearance.of(fluid, tank.getStack());
+            FluidAppearance appearance = FluidAppearance.of(fluids);
 
-            sprite = appearance.frame();
-            color = appearance.rgba();
+            sprite = appearance.sprite();
+            color = appearance.color();
             buffer = vertices.getBuffer(RenderLayer.getEntityTranslucent(appearance.texture()));
         }
 
@@ -93,14 +94,26 @@ public class FluidBoxRenderer {
     }
 
     public FluidBoxRenderer texture(VertexConsumerProvider vertices, ItemStack stack) {
-        sprite = new TextureBounds(MinecraftClient.getInstance().getItemRenderer().getModels().getModel(stack).getParticleSprite());
+        sprite = MinecraftClient.getInstance().getItemRenderer().getModels().getModel(stack).getParticleSprite();
         buffer = vertices.getBuffer(RenderLayer.getEntityTranslucent(PlayerScreenHandler.BLOCK_ATLAS_TEXTURE));
-        color = DEFAULT_COLOR;
+        color = Colors.WHITE;
         return this;
     }
 
-    public void draw(float x, float y, float z, float width, float height, float length, Direction... directions) {
+    public FluidBoxRenderer draw(VoxelShape shape) {
+        for (Box box : shape.getBoundingBoxes()) {
+            draw(box, ALL);
+        }
+        return this;
+    }
+
+    public FluidBoxRenderer draw(Box box, Direction... directions) {
+        return draw((float)box.minX, (float)box.minY, (float)box.minZ, (float)box.getXLength(), (float)box.getYLength(), (float)box.getZLength(), directions);
+    }
+
+    public FluidBoxRenderer draw(float x, float y, float z, float width, float height, float length, Direction... directions) {
         renderFluidFace(x, y, z, width, height, length, directions);
+        return this;
     }
 
     private void vertex(float x, float y, float z, float u, float v, Direction direction) {
@@ -108,7 +121,10 @@ public class FluidBoxRenderer {
         position.transform(POSITION_VECTOR);
         buffer.vertex(
                 POSITION_VECTOR.x * scale, POSITION_VECTOR.y * scale, POSITION_VECTOR.z * scale,
-                color[0], color[1], color[2], color[3],
+                MathUtils.r(color),
+                MathUtils.g(color),
+                MathUtils.b(color),
+                1,
                 u, v,
                 overlay, light,
                 direction.getOffsetX(), direction.getOffsetY(), direction.getOffsetZ()
@@ -116,86 +132,76 @@ public class FluidBoxRenderer {
     }
 
     private void renderFluidFace(float x, float y, float z, float width, float height, float length, Direction... directions) {
+        if (sprite == null) {
+            return;
+        }
         for (Direction direction : directions) {
             switch (direction) {
                 case DOWN:
-                    vertex(x, y, z, sprite.x0, sprite.y0, direction);
-                    vertex(x + width, y, z, sprite.x1, sprite.y0, direction);
-                    vertex(x + width, y, z + length, sprite.x1, sprite.y1, direction);
-                    vertex(x, y, z + length, sprite.x0, sprite.y1, direction);
+                    vertex(x, y, z, sprite.getMinU(), sprite.getMinV(), direction);
+                    vertex(x + width, y, z, sprite.getMaxU(), sprite.getMinV(), direction);
+                    vertex(x + width, y, z + length, sprite.getMaxU(), sprite.getMaxV(), direction);
+                    vertex(x, y, z + length, sprite.getMinU(), sprite.getMaxV(), direction);
                     break;
                 case UP:
-                    vertex(x, y + height, z, sprite.x0, sprite.y0, direction);
-                    vertex(x, y + height, z + length, sprite.x0, sprite.y1, direction);
-                    vertex(x + width, y + height, z + length, sprite.x1, sprite.y1, direction);
-                    vertex(x + width, y + height, z, sprite.x1, sprite.y0, direction);
+                    vertex(x, y + height, z, sprite.getMinU(), sprite.getMinV(), direction);
+                    vertex(x, y + height, z + length, sprite.getMinU(), sprite.getMaxV(), direction);
+                    vertex(x + width, y + height, z + length, sprite.getMaxU(), sprite.getMaxV(), direction);
+                    vertex(x + width, y + height, z, sprite.getMaxU(), sprite.getMinV(), direction);
                     break;
                 case EAST:
-                    vertex(x + width, y, z, sprite.x0, sprite.y0, direction);
-                    vertex(x + width, y + height, z, sprite.x1, sprite.y0, direction);
-                    vertex(x + width, y + height, z + length, sprite.x1, sprite.y1, direction);
-                    vertex(x + width, y, z + length, sprite.x0, sprite.y1, direction);
+                    vertex(x + width, y, z, sprite.getMinU(), sprite.getMinV(), direction);
+                    vertex(x + width, y + height, z, sprite.getMaxU(), sprite.getMinV(), direction);
+                    vertex(x + width, y + height, z + length, sprite.getMaxU(), sprite.getMaxV(), direction);
+                    vertex(x + width, y, z + length, sprite.getMinU(), sprite.getMaxV(), direction);
                     break;
                 case WEST:
-                    vertex(x, y, z, sprite.x0, sprite.y0, direction);
-                    vertex(x, y, z + length, sprite.x1, sprite.y0, direction);
-                    vertex(x, y + height, z + length, sprite.x1, sprite.y1, direction);
-                    vertex(x, y + height, z, sprite.x0, sprite.y1, direction);
+                    vertex(x, y, z, sprite.getMinU(), sprite.getMinV(), direction);
+                    vertex(x, y, z + length, sprite.getMaxU(), sprite.getMinV(), direction);
+                    vertex(x, y + height, z + length, sprite.getMaxU(), sprite.getMaxV(), direction);
+                    vertex(x, y + height, z, sprite.getMinU(), sprite.getMaxV(), direction);
                     break;
                 case NORTH:
-                    vertex(x, y, z, sprite.x0, sprite.y0, direction);
-                    vertex(x, y + height, z, sprite.x0, sprite.y1, direction);
-                    vertex(x + width, y + height, z, sprite.x1, sprite.y1, direction);
-                    vertex(x + width, y, z, sprite.x1, sprite.y0, direction);
+                    vertex(x, y, z, sprite.getMinU(), sprite.getMinV(), direction);
+                    vertex(x, y + height, z, sprite.getMinU(), sprite.getMaxV(), direction);
+                    vertex(x + width, y + height, z, sprite.getMaxU(), sprite.getMaxV(), direction);
+                    vertex(x + width, y, z, sprite.getMaxU(), sprite.getMinV(), direction);
                     break;
                 case SOUTH:
-                    vertex(x, y, z + length, sprite.x0, sprite.y0, direction);
-                    vertex(x + width, y, z + length, sprite.x1, sprite.y0, direction);
-                    vertex(x + width, y + height, z + length, sprite.x1, sprite.y1, direction);
-                    vertex(x, y + height, z + length, sprite.x0, sprite.y1, direction);
+                    vertex(x, y, z + length, sprite.getMinU(), sprite.getMinV(), direction);
+                    vertex(x + width, y, z + length, sprite.getMaxU(), sprite.getMinV(), direction);
+                    vertex(x + width, y + height, z + length, sprite.getMaxU(), sprite.getMaxV(), direction);
+                    vertex(x, y + height, z + length, sprite.getMinU(), sprite.getMaxV(), direction);
                     break;
             }
-        }
-    }
-
-    public record TextureBounds(float x0, float x1, float y0, float y1) {
-        TextureBounds(Sprite sprite) {
-            this(sprite.getMinU(), sprite.getMaxU(), sprite.getMinV(), sprite.getMaxV());
         }
     }
 
     public record FluidAppearance(Identifier texture, Sprite sprite, int color) {
-        public static FluidAppearance of(SimpleFluid fluid, ItemStack stack) {
-            return fluid.getFlowTexture(stack).map(texture -> {
-                Sprite sprite = MinecraftClient.getInstance().getBakedModelManager().getAtlas(PlayerScreenHandler.BLOCK_ATLAS_TEXTURE).getSprite(texture);
-                return new FluidAppearance(sprite.getAtlasId(), sprite, 0xFFFFFFFF);
-            }).orElseGet(() -> {
-                int color = fluid.getColor(stack);
-                Sprite sprite = MinecraftClient.getInstance().getBakedModelManager().getBlockModels().getModel(Blocks.WATER.getDefaultState()).getParticleSprite();
+        public static FluidAppearance of(ItemFluids stack) {
+            int color = stack.fluid().getColor(stack);
+            Sprite sprite = MinecraftClient.getInstance().getBakedModelManager().getBlockModels().getModel(Blocks.WATER.getDefaultState()).getParticleSprite();
 
-                if (!fluid.isCustomFluid()) {
-                    FluidRenderHandler handler = FluidRenderHandlerRegistry.INSTANCE.get(fluid.getPhysical().getStandingFluid());
-                    if (handler != null) {
-                        FluidState state = fluid.getPhysical().getStandingFluid().getDefaultState();
-                        color = handler.getFluidColor(MinecraftClient.getInstance().world, MinecraftClient.getInstance().player.getBlockPos(), state);
-                        sprite = handler.getFluidSprites(MinecraftClient.getInstance().world, MinecraftClient.getInstance().player.getBlockPos(), state)[0];
-                    }
-                }
+            FluidRenderHandler handler = FluidRenderHandlerRegistry.INSTANCE.get(stack.fluid().getPhysical().getStandingFluid());
+            if (handler != null) {
+                FluidState state = stack.fluid().getFluidState(stack);
+                color = handler.getFluidColor(MinecraftClient.getInstance().world, MinecraftClient.getInstance().player.getBlockPos(), state);
+                sprite = handler.getFluidSprites(MinecraftClient.getInstance().world, MinecraftClient.getInstance().player.getBlockPos(), state)[0];
+            }
 
-                return new FluidAppearance(sprite.getAtlasId(), sprite, color);
-            });
+            return new FluidAppearance(sprite.getAtlasId(), sprite, color);
         }
 
-        public static int getItemColor(SimpleFluid fluid, ItemStack stack) {
-            if (!fluid.isCustomFluid()) {
-                FluidRenderHandler handler = FluidRenderHandlerRegistry.INSTANCE.get(fluid.getPhysical().getStandingFluid());
+        public static int getItemColor(ItemFluids stack) {
+            if (!stack.fluid().isCustomFluid()) {
+                FluidRenderHandler handler = FluidRenderHandlerRegistry.INSTANCE.get(stack.fluid().getPhysical().getStandingFluid());
                 if (handler != null) {
-                    FluidState state = fluid.getPhysical().getStandingFluid().getDefaultState();
-                    return handler.getFluidColor(MinecraftClient.getInstance().world, MinecraftClient.getInstance().player.getBlockPos(), state);
+                    FluidState state = stack.fluid().getPhysical().getStandingFluid().getDefaultState();
+                    return 0xFF000000 | (handler.getFluidColor(MinecraftClient.getInstance().world, MinecraftClient.getInstance().player.getBlockPos(), state));
                 }
             }
 
-            return fluid.getColor(stack);
+            return 0xFF000000 | (stack.fluid().getColor(stack));
         }
 
         public float[] rgba() {
@@ -205,26 +211,6 @@ public class FluidBoxRenderer {
                     MathUtils.b(color),
                     1
             };
-        }
-
-        public TextureBounds frame() {
-            float x0 = sprite.getFrameU(0);
-            float x1 = sprite.getFrameU(16);
-
-            float y0 = sprite.getFrameV(0);
-            float y1 = sprite.getFrameV(16);
-
-            float delta = sprite.getAnimationFrameDelta();
-
-            float totalX = (x0 + x1) / 2F;
-            float totalY = (y0 + y1) / 2F;
-
-            return new TextureBounds(
-                MathHelper.lerp(delta, x0, totalX),
-                MathHelper.lerp(delta, x1, totalX),
-                MathHelper.lerp(delta, y0, totalY),
-                MathHelper.lerp(delta, y1, totalY)
-            );
         }
     }
 

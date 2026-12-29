@@ -222,7 +222,7 @@
 	"entity.minecraft.villager.drug_addict": "مدمن مخدرات",
 
 	"psychedelicraft.sleep.fail.coccaine": "لسّه ما راح مفعولها، ما تقدر تنام",
-	"psychedelicraft.sleep.fail.caffiene": "لا تشعر بالنعاس",
+	"psychedelicraft.sleep.fail.insomnia": "لا تشعر بالنعاس",
 
 	"fluid.psychedelicraft.empty": "فارغ",
 
@@ -279,7 +279,7 @@
 	"time.until.ferment": "الوقت المتبقي للتخمير: %s",
 	"time.until.distill": "الوقت المتبقي للتقطير: %s",
 
-	"psychedelicraft.container.levels": "الكمية: %d/%d مل",
+	"psychedelicraft.container.levels": "الكمية: %1$s / %2$s",
 	"psychedelicraft.container.filled": "%2$s (%1$s)",
 	"psychedelicraft.container.contents": "المحتوى: %s",
 
@@ -465,9 +465,9 @@
 	"distortion.psychedelicraft.hics.3": "*هـ-هق*",
 	"distortion.psychedelicraft.hics.4": "*هب*",
 
-	"subtitle.psychedelicraft.rift_jar_open": "تنفتح جرة الصدع",
-	"subtitle.psychedelicraft.rift_jar_close": "تنغلق جرة الصدع",
-	"subtitle.psychedelicraft.rift_jar_toggles": "تتبدل حالة جرة الصدع",
+	"subtitles.psychedelicraft.block.rift_jar.open": "تنفتح جرة الصدع",
+	"subtitles.psychedelicraft.block.rift_jar.close": "تنغلق جرة الصدع",
+	"subtitles.psychedelicraft.block.rift_jar.toggle": "تتبدل حالة جرة الصدع",
 
 	"dialogue.psychedelicraft.reggie.wondering": "عمرك لاحظت إن... يعني...",
 	"dialogue.psychedelicraft.reggie.forgot_what_to_say": "آسف، نسيت وش كنت بقول.",
@@ -514,5 +514,6 @@
 	"psychedelicraft.alcohol.requirement.must_be_fermented": "* يجب إتمام التخمير أولًا",
 	"psychedelicraft.alcohol.requirement.is_fermented": "* اكتمل التخمير",
 	"psychedelicraft.alcohol.requirement.must_be_unmatured": "* يجب ألا يكون معتّقًا",
-	"psychedelicraft.alcohol.requirement.is_unmatured": "* غير معتّق"
+	"psychedelicraft.alcohol.requirement.is_unmatured": "* غير معتّق",
+	"psychedelicraft.container.contents_empty": "المحتويات: <فارغ>"
 }

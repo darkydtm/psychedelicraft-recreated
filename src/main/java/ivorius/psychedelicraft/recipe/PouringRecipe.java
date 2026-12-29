@@ -1,11 +1,9 @@
 package ivorius.psychedelicraft.recipe;
 
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Stream;
 
-import ivorius.psychedelicraft.fluid.container.FluidContainer;
-import ivorius.psychedelicraft.fluid.container.MutableFluidContainer;
+import ivorius.psychedelicraft.item.component.FluidCapacity;
+import ivorius.psychedelicraft.item.component.ItemFluids;
 import net.minecraft.inventory.RecipeInputInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.recipe.*;
@@ -17,6 +15,11 @@ import net.minecraft.world.World;
 
 /**
  * Recipe for pouring fluid from one container to another.
+ *
+ * The left container in the grid must contain fluid to pour
+ * The right container in the grid must either be empty or have the same fluid with room to pour into
+ *
+ * cup of water + empty bucket -> empty cup + bucket (partially filled) of water
  */
 public class PouringRecipe extends SpecialCraftingRecipe {
     public PouringRecipe(Identifier id, CraftingRecipeCategory category) {
@@ -25,52 +28,62 @@ public class PouringRecipe extends SpecialCraftingRecipe {
 
     @Override
     public RecipeSerializer<?> getSerializer() {
-        return PSRecipes.POUR_DRINK;
+        return PSRecipes.CRAFTING_POURING;
     }
 
     @Override
     public boolean matches(RecipeInputInventory inventory, World world) {
-        List<MutableFluidContainer> recepticals = getRecepticals(inventory).map(e -> e.content().getKey().toMutable(e.content().getValue())).toList();
-        if (RecipeUtils.stacks(inventory).count() != recepticals.size() || recepticals.size() < 2) {
+        List<ItemStack> stacks = RecipeUtils.stacks(inventory).toList();
+        List<ItemStack> recepticals = RecipeUtils
+                .recepticals(stacks.stream())
+                .toList();
+
+        if (stacks.size() != 2 || recepticals.size() != 2) {
             return false;
         }
 
-        return recepticals.get(1).canReceive(recepticals.get(0).getFluid());
-    }
+        ItemFluids to = ItemFluids.of(recepticals.get(1));
+        ItemFluids from = ItemFluids.of(recepticals.get(0));
 
-    private Stream<RecipeUtils.Slot<Map.Entry<FluidContainer, ItemStack>>> getRecepticals(RecipeInputInventory inventory) {
-        return RecipeUtils.recepticalSlots(inventory).limit(2);
+        return to.canCombine(from)
+            && recepticals.get(0).getCount() == 1
+            && Math.min(from.amount(), FluidCapacity.get(recepticals.get(1)) - to.amount()) > 0
+            && FluidCapacity.getPercentage(recepticals.get(0)) > 0
+            && FluidCapacity.getPercentage(recepticals.get(1)) < 1;
     }
 
     @Override
     public ItemStack craft(RecipeInputInventory inventory, DynamicRegistryManager registries) {
-        var recepticals = getRecepticals(inventory).toList();
+        var recepticals = RecipeUtils.recepticals(RecipeUtils.stacks(inventory)).toList();
 
-        MutableFluidContainer mutableTo = recepticals.get(1).map(e -> e.getKey().toMutable(e.getValue()));
-        recepticals.get(0).map(e -> e.getKey().toMutable(e.getValue()))
-                .transfer(mutableTo.getCapacity() - mutableTo.getLevel(), mutableTo, null);
+        ItemFluids.Transaction to = ItemFluids.Transaction.begin(recepticals.get(1).copyWithCount(1));
+        ItemFluids.Transaction from = ItemFluids.Transaction.begin(recepticals.get(0).copy());
 
-        return mutableTo.asStack();
+        int maxMoved = Math.min(from.fluids().amount(), to.capacity() - to.fluids().amount());
+        if (maxMoved <= 0) {
+            return ItemStack.EMPTY;
+        }
+        to.deposit(from.withdraw(maxMoved));
+
+        return to.toItemStack();
     }
 
     @Override
     public DefaultedList<ItemStack> getRemainder(RecipeInputInventory inventory) {
-        var recepticals = getRecepticals(inventory).toList();
+        var recepticals = RecipeUtils.recepticalSlots(inventory).toList();
         if (recepticals.size() < 2) {
             return DefaultedList.ofSize(inventory.size(), ItemStack.EMPTY);
         }
 
-        var from = recepticals.get(0);
+        ItemFluids.Transaction to = ItemFluids.Transaction.begin(recepticals.get(1).content());
+        ItemFluids.Transaction from = ItemFluids.Transaction.begin(recepticals.get(0).content());
 
-        MutableFluidContainer mutableTo = recepticals.get(1).map(e -> e.getKey().toMutable(e.getValue()));
-        MutableFluidContainer mutableFrom = from.content().getKey().toMutable(from.content().getValue())
-                .transfer(mutableTo.getCapacity() - mutableTo.getLevel(), mutableTo, null);
+        from.withdraw(Math.min(from.fluids().amount(), to.capacity() - to.fluids().amount()));
 
         DefaultedList<ItemStack> remainder = DefaultedList.ofSize(inventory.size(), ItemStack.EMPTY);
-        remainder.set(from.slot(), mutableFrom.asStack());
+        remainder.set(recepticals.get(0).slot(), from.toItemStack());
         return remainder;
     }
-
 
     @Override
     public boolean fits(int width, int height) {

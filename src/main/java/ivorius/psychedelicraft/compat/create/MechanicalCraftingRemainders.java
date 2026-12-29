@@ -9,17 +9,23 @@ import com.simibubi.create.content.kinetics.crafter.RecipeGridHandler.GroupedIte
 
 import ivorius.psychedelicraft.recipe.BottleRecipe;
 import ivorius.psychedelicraft.recipe.ChangeRecepticalRecipe;
-import ivorius.psychedelicraft.recipe.FillRecepticalRecipe;
 import ivorius.psychedelicraft.recipe.FluidAwareShapelessRecipe;
+import ivorius.psychedelicraft.recipe.MixingRecipe;
 import ivorius.psychedelicraft.recipe.PouringRecipe;
 import net.minecraft.inventory.RecipeInputInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.recipe.CraftingRecipe;
+import net.minecraft.recipe.Recipe;
 
 public final class MechanicalCraftingRemainders {
 	private static final ThreadLocal<Capture> ACTIVE = new ThreadLocal<>();
 
 	private MechanicalCraftingRemainders() {
+	}
+
+	public static boolean handles(Recipe<?> recipe) {
+		return recipe instanceof BottleRecipe || recipe instanceof ChangeRecepticalRecipe
+				|| recipe instanceof FluidAwareShapelessRecipe || recipe instanceof MixingRecipe || recipe instanceof PouringRecipe;
 	}
 
 	public static ItemStack collect(GroupedItems items, Supplier<ItemStack> craft, Consumer<List<ItemStack>> receiver) {
@@ -39,9 +45,7 @@ public final class MechanicalCraftingRemainders {
 	public static ItemStack craft(GroupedItems items, CraftingRecipe recipe, RecipeInputInventory inventory,
 			Function<CraftingRecipe, ItemStack> assemble) {
 		Capture capture = ACTIVE.get();
-		if (capture == null || capture.items() != items || !(recipe instanceof BottleRecipe
-				|| recipe instanceof ChangeRecepticalRecipe || recipe instanceof FillRecepticalRecipe
-				|| recipe instanceof FluidAwareShapelessRecipe || recipe instanceof PouringRecipe)) {
+		if (capture == null || capture.items() != items || !handles(recipe)) {
 			return assemble.apply(recipe);
 		}
 		List<ItemStack> remainders = recipe.getRemainder(inventory).stream()
@@ -49,9 +53,10 @@ public final class MechanicalCraftingRemainders {
 				.map(ItemStack::copy)
 				.toList();
 		ItemStack result = assemble.apply(recipe);
-		if (result != null) {
-			capture.receiver().accept(remainders);
+		if (result == null || result.isEmpty()) {
+			return null;
 		}
+		capture.receiver().accept(remainders);
 		return result;
 	}
 

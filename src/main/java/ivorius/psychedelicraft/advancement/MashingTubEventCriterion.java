@@ -6,7 +6,7 @@ import com.google.gson.JsonObject;
 
 import ivorius.psychedelicraft.Psychedelicraft;
 import ivorius.psychedelicraft.fluid.*;
-import ivorius.psychedelicraft.fluid.container.FluidContainer;
+import ivorius.psychedelicraft.item.component.ItemFluids;
 import net.minecraft.advancement.criterion.AbstractCriterion;
 import net.minecraft.advancement.criterion.AbstractCriterionConditions;
 import net.minecraft.entity.player.PlayerEntity;
@@ -17,10 +17,10 @@ import net.minecraft.predicate.entity.AdvancementEntityPredicateSerializer;
 import net.minecraft.predicate.entity.LootContextPredicate;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.JsonHelper;
 
 public class MashingTubEventCriterion extends AbstractCriterion<MashingTubEventCriterion.Conditions> {
-
-    private static final Identifier ID = Psychedelicraft.id("mashed_item");
+    static final Identifier ID = Psychedelicraft.id("mashed_item");
 
     @Override
     public Identifier getId() {
@@ -28,13 +28,13 @@ public class MashingTubEventCriterion extends AbstractCriterion<MashingTubEventC
     }
 
     @Override
-    protected Conditions conditionsFromJson(JsonObject json, LootContextPredicate playerPredicate, AdvancementEntityPredicateDeserializer deserializer) {
-        return new Conditions(
-                playerPredicate,
-                (AlcoholicFluid)SimpleFluid.byId(Identifier.tryParse(json.get("fluid").getAsString())),
-                json.has("fermentaion") ? IntRange.fromJson(json.get("fermentation")) : IntRange.ANY,
-                json.has("maturation") ? IntRange.fromJson(json.get("maturation")) : IntRange.ANY,
-                json.has("distillation") ? IntRange.fromJson(json.get("distillation")) : IntRange.ANY
+    protected Conditions conditionsFromJson(JsonObject json, LootContextPredicate predicate,
+            AdvancementEntityPredicateDeserializer predicateDeserializer) {
+        return new Conditions(predicate,
+                (AlcoholicFluid)SimpleFluid.REGISTRY.get(Identifier.tryParse(JsonHelper.getString(json, "fluid", "r"))),
+                IntRange.fromJson(json.get("fermentation")),
+                IntRange.fromJson(json.get("maturation")),
+                IntRange.fromJson(json.get("distillation"))
         );
     }
 
@@ -50,24 +50,16 @@ public class MashingTubEventCriterion extends AbstractCriterion<MashingTubEventC
 
     public static class Conditions extends AbstractCriterionConditions {
         private final AlcoholicFluid fluid;
-
         private final IntRange fermentation;
         private final IntRange maturation;
         private final IntRange distillation;
 
-        public Conditions(LootContextPredicate playerPredicate, AlcoholicFluid fluid, IntRange fermentation, IntRange maturation, IntRange distillation) {
-            super(ID, playerPredicate);
+        public Conditions(LootContextPredicate entity, AlcoholicFluid fluid, IntRange fermentation, IntRange maturation, IntRange distillation) {
+            super(ID, entity);
             this.fluid = fluid;
             this.fermentation = fermentation;
             this.maturation = maturation;
             this.distillation = distillation;
-        }
-
-        public boolean test(ServerPlayerEntity player, ItemStack stack) {
-            return FluidContainer.of(stack).getFluid(stack) == fluid
-                    && fermentation.test(AlcoholicFluid.FERMENTATION.get(stack))
-                    && maturation.test(AlcoholicFluid.MATURATION.get(stack))
-                    && distillation.test(AlcoholicFluid.DISTILLATION.get(stack));
         }
 
         @Override
@@ -78,6 +70,21 @@ public class MashingTubEventCriterion extends AbstractCriterion<MashingTubEventC
             json.add("maturation", maturation.toJson());
             json.add("distillation", distillation.toJson());
             return json;
+        }
+
+        public static Conditions create(AlcoholicFluid fluid) {
+            return new Conditions(LootContextPredicate.EMPTY, fluid, IntRange.ANY, IntRange.ANY, IntRange.ANY);
+        }
+
+        public static Conditions create(AlcoholicFluid fluid, IntRange fermentation, IntRange maturation, IntRange distillation) {
+            return new Conditions(LootContextPredicate.EMPTY, fluid, fermentation, maturation, distillation);
+        }
+
+        public boolean test(ServerPlayerEntity player, ItemStack stack) {
+            return ItemFluids.of(stack).fluid() == fluid
+                    && fermentation.test(AlcoholicFluid.FERMENTATION.get(stack))
+                    && maturation.test(AlcoholicFluid.MATURATION.get(stack))
+                    && distillation.test(AlcoholicFluid.DISTILLATION.get(stack));
         }
     }
 }

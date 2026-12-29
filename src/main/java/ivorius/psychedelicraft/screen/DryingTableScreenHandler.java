@@ -1,10 +1,10 @@
 package ivorius.psychedelicraft.screen;
 
-import ivorius.psychedelicraft.block.entity.DryingTableBlockEntity;
 import net.minecraft.entity.player.*;
 import net.minecraft.inventory.Inventory;
+import net.minecraft.inventory.SimpleInventory;
 import net.minecraft.item.ItemStack;
-import net.minecraft.network.PacketByteBuf;
+import net.minecraft.screen.ArrayPropertyDelegate;
 import net.minecraft.screen.PropertyDelegate;
 import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.slot.Slot;
@@ -17,36 +17,41 @@ public class DryingTableScreenHandler extends ScreenHandler {
 
     private final PropertyDelegate properties;
 
-    public DryingTableScreenHandler(int syncId, PlayerInventory inventory, PacketByteBuf buffer) {
-        this(syncId, inventory, (DryingTableBlockEntity)inventory.player.getWorld().getBlockEntity(buffer.readBlockPos()));
+    public DryingTableScreenHandler(int syncId, PlayerInventory inventory) {
+        this(syncId, inventory, new ArrayPropertyDelegate(3), new SimpleInventory(10));
     }
 
-    public DryingTableScreenHandler(int syncId, PlayerInventory inventory, DryingTableBlockEntity container) {
+    public DryingTableScreenHandler(int syncId, PlayerInventory inventory, PropertyDelegate properties, Inventory container) {
         super(PSScreenHandlers.DRYING_TABLE, syncId);
         this.inventory = inventory;
-        this.properties = container.propertyDelegate;
+        this.properties = properties;
+        checkDataCount(properties, 3);
+        container.onOpen(inventory.player);
 
         addSlot(new SlotDryingTableResult(inventory.player, container, 0, 124, 35));
 
         for (int x = 0; x < 3; ++x) {
             for (int y = 0; y < 3; ++y) {
-                this.addSlot(new Slot(container, 1 + x * 3 + y, 30 + x * 18, 17 + y * 18));
+                addSlot(new Slot(container, 1 + x * 3 + y, 30 + x * 18, 17 + y * 18) {
+                    @Override
+                    public int getMaxItemCount() {
+                        return 1;
+                    }
+                });
             }
         }
 
-        int var3;
-
-        for (var3 = 0; var3 < 3; ++var3) {
-            for (int var4 = 0; var4 < 9; ++var4) {
-                this.addSlot(new Slot(inventory, var4 + var3 * 9 + 9, 8 + var4 * 18, 84 + var3 * 18));
+        for (int row = 0; row < 3; ++row) {
+            for (int col = 0; col < 9; ++col) {
+                addSlot(new Slot(inventory, col + row * 9 + 9, 8 + col * 18, 84 + row * 18));
             }
         }
 
-        for (var3 = 0; var3 < 9; ++var3) {
-            this.addSlot(new Slot(inventory, var3, 8 + var3 * 18, 142));
+        for (int col = 0; col < 9; ++col) {
+            addSlot(new Slot(inventory, col, 8 + col * 18, 142));
         }
 
-        this.addProperties(properties);
+        addProperties(properties);
     }
 
     public float getHeatRatio() {
@@ -54,7 +59,17 @@ public class DryingTableScreenHandler extends ScreenHandler {
     }
 
     public float getProgress() {
-        return properties.get(1) / 1000F;
+        return getCookingTime() == 0 ? 0 : (float)properties.get(1) / getCookingTime();
+    }
+
+    public int getCookingTime() {
+        return properties.get(2);
+    }
+
+    public int getTimeRemaining() {
+        float progress = properties.get(1);
+        float timeRemaining = getCookingTime() - progress;
+        return (int)(timeRemaining / getHeatRatio());
     }
 
     @Override
@@ -104,5 +119,11 @@ public class DryingTableScreenHandler extends ScreenHandler {
         }
 
         return originalStack;
+    }
+
+    @Override
+    public void onClosed(PlayerEntity player) {
+        super.onClosed(player);
+        inventory.onClose(player);
     }
 }

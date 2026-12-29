@@ -5,14 +5,17 @@
 
 package ivorius.psychedelicraft.fluid;
 
+import net.fabricmc.fabric.api.transfer.v1.fluid.FluidConstants;
+import net.minecraft.item.ItemStack;
+
 /**
  * Created by lukas on 22.10.14.
  */
 public interface FluidVolumes {
-    int BUCKET = 1_000;
+    int BUCKET = (int)FluidConstants.BUCKET;
 
     int CAULDRON = BUCKET;
-    int GLASS_BOTTLE = CAULDRON / 8;
+    int GLASS_BOTTLE = (int)FluidConstants.BOTTLE;
     int BOWL = BUCKET / 20;
 
     int MUG = BUCKET / 2;
@@ -22,6 +25,20 @@ public interface FluidVolumes {
     int BOTTLE = BUCKET * 2;
     int SYRINGE = BUCKET / 100;
 
-    int BARREL = BUCKET * 16;
-    int VAT = BUCKET * 32;
+    int BARREL = BUCKET * 8;
+    int VAT = BUCKET * 9;
+    int FLASK = BUCKET * 8;
+
+    int GULP = BUCKET / 4;
+
+    static String format(long amount) {
+        if (amount == 0) {
+            return "0L";
+        }
+        if (amount > BUCKET) {
+            return ItemStack.MODIFIER_FORMAT.format((double)amount / (double)BUCKET) + "L";
+        }
+        amount = (long)((amount / (float)FluidVolumes.BUCKET) * 1000F);
+        return amount + "ML";
+    }
 }

@@ -21,7 +21,6 @@ import net.minecraft.world.World;
 import net.minecraft.world.WorldAccess;
 
 public class LatticeBlock extends HorizontalConnectingBlock implements Waterloggable {
-
     private static final Set<Direction> X_DIRECTIONS = Set.of(Direction.EAST, Direction.WEST);
     private static final Set<Direction> Z_DIRECTIONS = Set.of(Direction.NORTH, Direction.SOUTH);
 
@@ -40,8 +39,8 @@ public class LatticeBlock extends HorizontalConnectingBlock implements Waterlogg
         builder.add(NORTH, SOUTH, EAST, WEST, WATERLOGGED);
     }
 
-    @Override
     @Deprecated
+    @Override
     public BlockState getStateForNeighborUpdate(BlockState state, Direction direction, BlockState neighborState, WorldAccess world, BlockPos pos, BlockPos neighborPos) {
         if (state.get(WATERLOGGED).booleanValue()) {
             world.scheduleFluidTick(pos, Fluids.WATER, Fluids.WATER.getTickRate(world));
@@ -117,7 +116,6 @@ public class LatticeBlock extends HorizontalConnectingBlock implements Waterlogg
         return state.getBlock() instanceof LatticeBlock;
     }
 
-    @Deprecated
     @Override
     public FluidState getFluidState(BlockState state) {
         if (state.get(WATERLOGGED).booleanValue()) {

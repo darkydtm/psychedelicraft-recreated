@@ -1,9 +1,13 @@
 package ivorius.psychedelicraft.block;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.Stack;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import io.netty.util.collection.IntObjectHashMap;
 import io.netty.util.collection.IntObjectMap;
@@ -22,10 +26,12 @@ import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemPlacementContext;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemUsageContext;
+import net.minecraft.loot.context.LootContextParameterSet;
+import net.minecraft.loot.context.LootContextParameters;
 import net.minecraft.nbt.NbtCompound;
 import net.minecraft.nbt.NbtElement;
 import net.minecraft.nbt.NbtList;
-import net.minecraft.server.world.ServerWorld;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.ActionResult;
@@ -54,13 +60,11 @@ public class PlacedDrinksBlock extends BlockWithEntity {
     }
 
     @Override
-    @Deprecated
     public VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
         return SHAPE;
     }
 
     @Override
-    @Deprecated
     public VoxelShape getRaycastShape(BlockState state, BlockView world, BlockPos pos) {
         return SHAPE;
     }
@@ -87,13 +91,12 @@ public class PlacedDrinksBlock extends BlockWithEntity {
     }
 
     public static boolean canPlace(ItemStack stack) {
-        return stack.isIn(PSTags.Items.PLACEABLE);
+        return stack.isIn(PSTags.Items.PLACEABLE_RECEPTICALS);
     }
 
     @Override
     public ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {
         return world.getBlockEntity(pos, PSBlockEntities.PLACED_DRINK).flatMap(be -> {
-
             ItemStack heldStack = player.getStackInHand(hand);
 
             if (heldStack.isEmpty()) {
@@ -116,16 +119,19 @@ public class PlacedDrinksBlock extends BlockWithEntity {
         }).map(TypedActionResult::getResult).orElse(ActionResult.FAIL);
     }
 
-    @Override
     @Deprecated
-    public void onStacksDropped(BlockState state, ServerWorld world, BlockPos pos, ItemStack stack, boolean dropExperience) {
-        world.getBlockEntity(pos, PSBlockEntities.PLACED_DRINK).ifPresent(be -> {
-            be.forEachDrink((y, entry) -> {
-                Block.dropStack(world, pos, entry.stack());
-                return 0;
+    @Override
+    public List<ItemStack> getDroppedStacks(BlockState state, LootContextParameterSet.Builder builder) {
+        if (builder.getOptional(LootContextParameters.BLOCK_ENTITY) instanceof Data be) {
+            builder = builder.addDynamicDrop(BlockWithFluid.CONTENTS_DYNAMIC_DROP_ID, lootConsumer -> {
+                be.forEachDrink((y, entry) -> {
+                    lootConsumer.accept(entry.stack());
+                    return 0;
+                });
+                be.entries.clear();
             });
-            be.entries.clear();
-        });
+        }
+        return super.getDroppedStacks(state, builder);
     }
 
     @Override
@@ -138,6 +144,11 @@ public class PlacedDrinksBlock extends BlockWithEntity {
             world.removeBlock(pos, false);
             world.playSound(null, pos, SoundEvents.BLOCK_CANDLE_PLACE, SoundCategory.BLOCKS);
         }
+    }
+
+    @Override
+    protected void spawnBreakParticles(World world, PlayerEntity player, BlockPos pos, BlockState state) {
+
     }
 
     @Override
@@ -160,7 +171,7 @@ public class PlacedDrinksBlock extends BlockWithEntity {
         if (state.isOf(PSBlocks.PLACED_DRINK)) {
             return state.onUse(context.getWorld(), context.getPlayer(), context.getHand(), new BlockHitResult(
                     context.getHitPos(), context.getSide(), context.getBlockPos(), true
-            ));
+            )).isAccepted() ? ActionResult.SUCCESS : ActionResult.PASS;
         }
 
         BlockPos blockPos = replaceable ? context.getBlockPos() : context.getBlockPos().offset(context.getSide());
@@ -263,22 +274,18 @@ public class PlacedDrinksBlock extends BlockWithEntity {
                 int index = Integer.parseInt(key);
                 NbtList list = nbt.getList(key, NbtElement.COMPOUND_TYPE);
                 if (!list.isEmpty()) {
-                    entries.put(index, list
-                            .stream()
-                            .map(e -> (NbtCompound)e).map(Entry::new)
-                            .collect(Collectors.toCollection(Stack::new))
-                    );
+                    entries.put(index, Entry.STACK_CODEC.decode(NbtOps.INSTANCE, list).getOrThrow(false, s -> {}).getFirst());
                 }
             });
         }
 
         private NbtCompound writeEntriesToNbt(NbtCompound nbt) {
             entries.entries().forEach(entry -> {
-                NbtList list = new NbtList();
-                entry.value().forEach(e -> {
-                    list.add(e.toNbt(new NbtCompound()));
-                });
-                nbt.put(entry.key() + "", list);
+                if (!entry.value().isEmpty()) {
+                    Entry.STACK_CODEC.encodeStart(NbtOps.INSTANCE, entry.value()).result().ifPresent(stack -> {
+                        nbt.put(entry.key() + "", stack);
+                    });
+                }
             });
             return nbt;
         }
@@ -306,23 +313,16 @@ public class PlacedDrinksBlock extends BlockWithEntity {
         }
 
         public record Entry (float x, float z, float rotation, ItemStack stack) {
-
-            public Entry(NbtCompound compound) {
-                this(
-                        compound.getFloat("x"),
-                        compound.getFloat("z"),
-                        compound.getFloat("rotation"),
-                        ItemStack.fromNbt(compound.getCompound("stack"))
-                );
-            }
-
-            public NbtCompound toNbt(NbtCompound compound) {
-                compound.putFloat("x", x);
-                compound.putFloat("z", z);
-                compound.putFloat("rotation", rotation);
-                compound.put("stack", stack.writeNbt(new NbtCompound()));
-                return compound;
-            }
+            static final Codec<Entry> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                    Codec.FLOAT.fieldOf("x").forGetter(Entry::x),
+                    Codec.FLOAT.fieldOf("z").forGetter(Entry::z),
+                    Codec.FLOAT.fieldOf("rotation").forGetter(Entry::rotation),
+                    ItemStack.CODEC.fieldOf("stack").forGetter(Entry::stack)
+            ).apply(instance, Entry::new));
+            static final Codec<Stack<Entry>> STACK_CODEC = CODEC.listOf().xmap(
+                    list -> list.stream().collect(Collectors.toCollection(Stack::new)),
+                    stack -> List.copyOf(stack)
+            );
         }
 
         public interface DrinkConsumer {

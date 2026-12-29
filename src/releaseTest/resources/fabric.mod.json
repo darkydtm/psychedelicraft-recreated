@@ -1,0 +1,15 @@
+{
+	"schemaVersion": 1,
+	"id": "psychedelicraft_release_test",
+	"version": "1.0.0",
+	"name": "Psychedelicraft Release Tests",
+	"environment": "server",
+	"entrypoints": {
+		"main": ["ivorius.psychedelicraft.releasetest.ReleaseTests"]
+	},
+	"depends": {
+		"minecraft": "1.20.1",
+		"psychedelicraft": "*",
+		"fabric-lifecycle-events-v1": "*"
+	}
+}

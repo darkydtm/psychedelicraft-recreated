@@ -5,51 +5,44 @@
 
 package ivorius.psychedelicraft.item;
 
-import java.util.List;
-
-import org.jetbrains.annotations.Nullable;
-
-import ivorius.psychedelicraft.fluid.SimpleFluid;
-import ivorius.psychedelicraft.fluid.container.FluidContainer;
+import ivorius.psychedelicraft.item.component.FluidCapacity;
+import ivorius.psychedelicraft.item.component.ItemFluids;
 import net.minecraft.block.*;
-import net.minecraft.client.item.TooltipContext;
 import net.minecraft.item.*;
 import net.minecraft.text.Text;
-import net.minecraft.world.World;
 
 /**
  * Created by lukas on 25.10.14.
  * Updated by Sollace on 1 Jan 2023
  */
-public class FlaskItem extends BlockItem implements FluidContainer {
-
-    private final int capacity;
-
-    public FlaskItem(Block block, Settings settings, int capacity) {
+public class FlaskItem extends BlockItem {
+    public FlaskItem(Block block, Settings settings) {
         super(block, settings);
-        this.capacity = capacity;
     }
 
     @Override
     public Text getName(ItemStack stack) {
-        SimpleFluid fluid = getFluid(stack);
+        ItemFluids fluids = ItemFluids.of(stack);
 
-        if (!fluid.isEmpty()) {
-            return Text.translatable(getTranslationKey() + ".filled", fluid.getName(stack));
+        if (!fluids.isEmpty()) {
+            return Text.translatable(getTranslationKey() + ".filled", fluids.fluid().getName(fluids));
         }
 
         return super.getName(stack);
     }
 
     @Override
-    public void appendTooltip(ItemStack stack, @Nullable World world, List<Text> tooltip, TooltipContext context) {
-        if (context.isAdvanced()) {
-            tooltip.add(Text.translatable("psychedelicraft.container.levels", getLevel(stack), getMaxCapacity(stack)));
-        }
+    public boolean isItemBarVisible(ItemStack stack) {
+        return !ItemFluids.of(stack).isEmpty();
     }
 
     @Override
-    public int getMaxCapacity() {
-        return capacity;
+    public int getItemBarStep(ItemStack stack) {
+        return (int)(ITEM_BAR_STEPS * FluidCapacity.getPercentage(stack));
+    }
+
+    @Override
+    public int getItemBarColor(ItemStack stack) {
+        return 0xAAAAFF;
     }
 }

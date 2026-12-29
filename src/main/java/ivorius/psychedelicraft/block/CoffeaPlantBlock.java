@@ -8,7 +8,6 @@ package ivorius.psychedelicraft.block;
 import net.minecraft.block.*;
 
 public class CoffeaPlantBlock extends TobaccoPlantBlock {
-
     public CoffeaPlantBlock(Settings settings) {
         super(settings);
     }

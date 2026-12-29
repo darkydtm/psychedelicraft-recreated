@@ -4,9 +4,6 @@
  */
 package ivorius.psychedelicraft.block.entity;
 
-import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant;
-import net.fabricmc.fabric.api.transfer.v1.storage.Storage;
-import net.fabricmc.fabric.api.transfer.v1.storage.base.SidedStorageBlockEntity;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.entity.BlockEntityType;
 import net.minecraft.entity.player.PlayerEntity;
@@ -18,32 +15,35 @@ import net.minecraft.screen.PropertyDelegate;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.sound.SoundCategory;
 import net.minecraft.sound.SoundEvents;
-import net.minecraft.state.property.Properties;
+import net.minecraft.util.Unit;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
+import net.minecraft.world.World;
+import net.minecraft.world.WorldAccess;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+
+import com.mojang.datafixers.util.Either;
 
 import ivorius.psychedelicraft.block.BlockWithFluid;
+import ivorius.psychedelicraft.block.PipeInsertable;
 import ivorius.psychedelicraft.fluid.*;
-import ivorius.psychedelicraft.fluid.container.FluidContainer;
 import ivorius.psychedelicraft.fluid.container.Resovoir;
+import ivorius.psychedelicraft.item.component.FluidCapacity;
+import ivorius.psychedelicraft.item.component.Impurities;
+import ivorius.psychedelicraft.item.component.ItemFluids;
 import ivorius.psychedelicraft.util.NbtSerialisable;
 
 /**
  * Created by lukas on 25.10.14.
  * Updated by Sollace on 2 Jan 2023
  */
-public class FlaskBlockEntity extends SyncedBlockEntity
-        implements BlockWithFluid.DirectionalFluidResovoir,
-                   Resovoir.ChangeListener, SidedInventory,
-                   SidedStorageBlockEntity {
-    private static final int[] NO_SLOT_ID = {};
+public class FlaskBlockEntity extends SyncedBlockEntity implements BlockWithFluid.DirectionalFluidResovoir, Resovoir.ChangeListener, PipeInsertable {
     private static final int[] INPUT_SLOT_ID = {0};
     private static final int[] OUTPUT_SLOT_ID = {1};
-
-    public static final int FLASK_CAPACITY = FluidVolumes.BUCKET * 8;
+    private static final int[] BOTH_SLOT_ID = {0, 1};
 
     private final Resovoir tank;
     private boolean pendingSync;
@@ -56,12 +56,12 @@ public class FlaskBlockEntity extends SyncedBlockEntity
     public final PropertyDelegate propertyDelegate = new ArrayPropertyDelegate(getTotalProperties());
 
     public FlaskBlockEntity(BlockPos pos, BlockState state) {
-        this(PSBlockEntities.FLASK, pos, state, FLASK_CAPACITY);
+        this(PSBlockEntities.FLASK, pos, state, FluidVolumes.FLASK);
     }
 
     public FlaskBlockEntity(BlockEntityType<? extends FlaskBlockEntity> type, BlockPos pos, BlockState state, int capacity) {
         super(type, pos, state);
-        tank = new Resovoir(capacity, this);
+        this.tank = new Resovoir(capacity, this);
     }
 
     public void markForUpdate() {
@@ -73,23 +73,8 @@ public class FlaskBlockEntity extends SyncedBlockEntity
     }
 
     @Override
-    public void onDrain(Resovoir resovoir) {
-        onIdle(resovoir);
-    }
-
-    @Override
-    public void onFill(Resovoir resovoir, int amountFilled) {
-        onIdle(resovoir);
-    }
-
-    @Override
-    public void onIdle(Resovoir resovoir) {
+    public void onLevelChange(Resovoir resovoir, int change) {
         markForUpdate();
-    }
-
-    @Override
-    public Resovoir getTankOnSide(Direction direction) {
-        return tank;
     }
 
     @Override
@@ -98,22 +83,35 @@ public class FlaskBlockEntity extends SyncedBlockEntity
     }
 
     @Override
+    public void clientTick(World world) {
+
+    }
+
+    @Override
     public void tick(ServerWorld world) {
         ItemStack output = outputSlot.getStack();
         boolean playSound = false;
-        FluidContainer container = FluidContainer.of(output, null);
-        if (container != null && container.getFillPercentage(output) < 1) {
-            int oldLevel = container.getLevel(output);
-            ioInventory.setStack(1, tank.drain(50, output, outputSlot::incrementLevelsTransferred));
-            playSound |= oldLevel != FluidContainer.of(outputSlot.getStack()).getLevel(outputSlot.getStack());
+
+        if (FluidCapacity.get(output) > 0) {
+            ItemFluids.Transaction t = ItemFluids.Transaction.begin(output);
+            int amount = tank.withdraw(t, FluidVolumes.BOWL);
+            if (amount > 0) {
+                outputSlot.incrementLevelsTransferred(amount);
+                playSound = true;
+                outputSlot.setStack(t.toItemStack());
+            }
         }
 
         ItemStack input = inputSlot.getStack();
-        container = FluidContainer.of(input, null);
-        if (container != null && container.getFillPercentage(input) > 0) {
-            int oldLevel = container.getLevel(input);
-            ioInventory.setStack(0, tank.deposit(50, input, inputSlot::incrementLevelsTransferred));
-            playSound |= oldLevel != FluidContainer.of(inputSlot.getStack()).getLevel(inputSlot.getStack());
+        if (FluidCapacity.get(input) > 0) {
+            ItemFluids.Transaction t = ItemFluids.Transaction.begin(input);
+
+            int amount = tank.deposit(t, FluidVolumes.BOWL);
+            if (amount > 0) {
+                inputSlot.incrementLevelsTransferred(amount);
+                inputSlot.setStack(t.toItemStack());
+                playSound = true;
+            }
         }
 
         if (playSound && world.getTime() % 9 == 0) {
@@ -123,17 +121,41 @@ public class FlaskBlockEntity extends SyncedBlockEntity
         if (pendingSync) {
             pendingSync = false;
             markDirty();
-            world.getChunkManager().markForUpdate(getPos());
+            world.updateNeighbors(getPos(), getCachedState().getBlock());
         }
     }
 
     @Override
-    public List<ItemStack> getDroppedStacks(FluidContainer container) {
+    public boolean acceptsConnectionFrom(WorldAccess world, BlockState state, BlockPos pos, BlockState neighborState, BlockPos neighborPos, Direction direction, boolean input) {
+        return true;
+    }
+
+    @Override
+    public Either<PipeFluids, Unit> tryInsert(ServerWorld world, BlockState state, BlockPos pos, Direction direction, PipeFluids fluids) {
+        Resovoir tank = getTankOnSide(direction);
+        fluids.fluids().getFluids().stream().filter(i -> tank.getContents().canCombine(i)).findFirst().ifPresent(f -> {
+            int amountMoved = tank.deposit(f);
+            if (amountMoved > 0) {
+                fluids.fluids().remove(f.ofAmount(amountMoved));
+            }
+        });
+        return PipeInsertable.reject(fluids);
+    }
+
+    @Override
+    public Optional<PipeFluids> tryExtract(ServerWorld world, BlockState state, BlockPos pos, Direction direction) {
+        Resovoir tank = getTankOnSide(direction);
+        ItemFluids fluids = tank.drain((int)tank.getCapacity() / 10);
+        return fluids.isEmpty() ? Optional.empty() : Optional.of(PipeFluids.of(fluids, Impurities.EMPTY, 0));
+    }
+
+    @Deprecated
+    @Override
+    public List<ItemStack> getDroppedStacks(ItemStack container) {
         List<ItemStack> stacks = new ArrayList<>();
-        ItemStack flaskStack = container.getDefaultStack(PSFluids.EMPTY);
-        int maxCapacity = container.getMaxCapacity(flaskStack);
-        while (!tank.isEmpty()) {
-            stacks.add(tank.drain(maxCapacity, flaskStack));
+        int maxCapacity = Math.min(FluidCapacity.get(container), tank.getContents().amount());
+        if (maxCapacity > 0) {
+            stacks.add(ItemFluids.set(container, tank.getContents().ofAmount(maxCapacity)));
         }
         return stacks;
     }
@@ -163,7 +185,7 @@ public class FlaskBlockEntity extends SyncedBlockEntity
 
     @Override
     public boolean isEmpty() {
-        return ioInventory.isEmpty() && tank.isEmpty();
+        return ioInventory.isEmpty() && tank.getContents().isEmpty();
     }
 
     @Override
@@ -209,64 +231,29 @@ public class FlaskBlockEntity extends SyncedBlockEntity
 
     @Override
     public int[] getAvailableSlots(Direction direction) {
-        Direction facing = getCachedState().getOrEmpty(Properties.HORIZONTAL_FACING).orElse(Direction.UP);
-        if (facing.getAxis() != Direction.Axis.Y && direction.getAxis() != Direction.Axis.Y) {
-            direction = Direction.fromRotation(facing.asRotation() - direction.asRotation());
-        }
-
-        if (direction == Direction.EAST) {
-            return INPUT_SLOT_ID;
-        }
-        if (direction == Direction.WEST) {
-            return OUTPUT_SLOT_ID;
-        }
-        if (direction == Direction.UP || direction == Direction.DOWN) {
-            return new int[] {0, 1};
-        }
-        return NO_SLOT_ID;
+        return switch (direction.getAxis()) {
+            case X /* EW */ -> INPUT_SLOT_ID;
+            case Z /* NS */ -> OUTPUT_SLOT_ID;
+            case Y /* UD */ -> BOTH_SLOT_ID;
+        };
     }
 
     @Override
     public boolean canInsert(int slot, ItemStack stack, Direction direction) {
-        int[] availableSlots = getAvailableSlots(direction);
-
-        if (availableSlots.length == 0) {
-            return false;
-        }
-
-        if (slot == OUTPUT_SLOT_ID[0]) {
-            return ioInventory.isValid(slot, stack) && FluidContainer.of(stack).getFillPercentage(stack) < 1;
-        }
-
-        if (slot == INPUT_SLOT_ID[0]) {
-            return ioInventory.isValid(slot, stack) && FluidContainer.of(stack).getFillPercentage(stack) > 0;
-        }
-
-        return false;
+        return ioInventory.isValid(slot, stack);
     }
 
     @Override
     public boolean canExtract(int slot, ItemStack stack, Direction direction) {
-        int[] availableSlots = getAvailableSlots(direction);
-
-        if (availableSlots.length == 0) {
-            return false;
-        }
-
-        if (slot == OUTPUT_SLOT_ID[0] && outputSlot.getFillPercentage(-1) >= 1) {
+        if (slot == OUTPUT_SLOT_ID[0] && outputSlot.getFillPercentage() >= 1) {
             return true;
         }
 
-        if (slot == INPUT_SLOT_ID[0] && inputSlot.getFillPercentage(1) <= 0) {
+        if (slot == INPUT_SLOT_ID[0] && inputSlot.getFillPercentage() <= 0) {
             return true;
         }
 
         return false;
-    }
-
-    @Override
-    public Storage<FluidVariant> getFluidStorage(Direction side) {
-		return getTankOnSide(side).getFluidStorage();
     }
 
     class IoInventory extends SimpleInventory {
@@ -281,8 +268,8 @@ public class FlaskBlockEntity extends SyncedBlockEntity
 
         @Override
         public boolean isValid(int slot, ItemStack stack) {
-            var container = FluidContainer.of(stack, null);
-            return container != null && (slot == 0 ? container.getFillPercentage(stack) > 0 : container.getFillPercentage(stack) < 1);
+            return slot < size() && FluidCapacity.get(stack) > 0
+                    && (slot == 0 ? FluidCapacity.getPercentage(stack) > 0 : FluidCapacity.getPercentage(stack) < 1);
         }
     }
 
@@ -308,10 +295,10 @@ public class FlaskBlockEntity extends SyncedBlockEntity
 
         public void onChange() {
             ItemStack stack = ioInventory.getStack(index);
-            var container = FluidContainer.of(stack);
-            int levels = container.getLevel(stack);
+            var fluids = ItemFluids.of(stack);
+            int levels = fluids.amount();
             if (index == 1) {
-                levels = container.getMaxCapacity(stack) - levels;
+                levels = FluidCapacity.get(stack) - levels;
             }
             propertyDelegate.set(inputtedLevelsIndex, levels);
             propertyDelegate.set(levelsTransferredIndex, 0);
@@ -321,9 +308,12 @@ public class FlaskBlockEntity extends SyncedBlockEntity
             return ioInventory.getStack(index);
         }
 
-        public float getFillPercentage(float def) {
-            ItemStack stack = getStack();
-            return stack.getItem() instanceof FluidContainer container ? container.getFillPercentage(stack) : def;
+        public void setStack(ItemStack stack) {
+            ioInventory.setStack(index, stack);
+        }
+
+        public float getFillPercentage() {
+            return FluidCapacity.getPercentage(getStack());
         }
 
         @Override

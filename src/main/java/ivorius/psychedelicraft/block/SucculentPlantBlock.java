@@ -60,7 +60,7 @@ public abstract class SucculentPlantBlock extends PlantBlock implements Fertiliz
         }
     }
 
-    public void applyGrowth(World world, Random random, BlockPos pos, BlockState state, boolean bonemeal) {
+    protected void applyGrowth(World world, Random random, BlockPos pos, BlockState state, boolean bonemeal) {
         if (state.get(getAgeProperty()) < getMaxAge()) {
             world.setBlockState(pos, state.cycle(getAgeProperty()), Block.NOTIFY_ALL);
             return;
@@ -80,7 +80,7 @@ public abstract class SucculentPlantBlock extends PlantBlock implements Fertiliz
     }
 
     @Override
-    public boolean isFertilizable(WorldView world, BlockPos pos, BlockState state, boolean client) {
+    public boolean isFertilizable(WorldView world, BlockPos pos, BlockState state, boolean isClient) {
         return state.get(getAgeProperty()) < getMaxAge();
     }
 

@@ -8,9 +8,8 @@ package ivorius.psychedelicraft.client.render.blocks;
 import ivorius.psychedelicraft.block.BarrelBlock;
 import ivorius.psychedelicraft.block.entity.BarrelBlockEntity;
 import ivorius.psychedelicraft.client.render.RenderUtil;
-import ivorius.psychedelicraft.fluid.*;
 import ivorius.psychedelicraft.fluid.container.Resovoir;
-import net.minecraft.block.BlockState;
+import ivorius.psychedelicraft.item.component.ItemFluids;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.*;
 import net.minecraft.client.render.block.entity.BlockEntityRenderer;
@@ -35,14 +34,14 @@ public class BarrelBlockEntityRenderer implements BlockEntityRenderer<BarrelBloc
         matrices.translate(0.5F, 0, 0.5F);
         matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(180 - entity.getCachedState().get(BarrelBlock.FACING).asRotation()));
 
-        model.setRotationAngles(entity);
+        model.setRotationAngles(entity, tickDelta);
         model.render(matrices, vertices.getBuffer(model.getLayer(getBarrelTexture(entity))), light, overlay, 1, 1, 1, 1);
 
         Resovoir tank = entity.getPrimaryTank();
 
-        SimpleFluid fluid = tank.getFluidType();
-        if (!fluid.isEmpty()) {
-            Identifier symbol = fluid.getSymbol(tank.getStack());
+        ItemFluids stack = tank.getContents();
+        if (!stack.isEmpty()) {
+            Identifier symbol = stack.fluid().getSymbol(stack);
 
             if (MinecraftClient.getInstance().getResourceManager().getResource(symbol).isPresent()) {
                 matrices.translate(0, 0.5, 0);
@@ -74,8 +73,6 @@ public class BarrelBlockEntityRenderer implements BlockEntityRenderer<BarrelBloc
     }
 
     public static Identifier getBarrelTexture(BarrelBlockEntity barrel) {
-        BlockState state = barrel.getCachedState();
-        Identifier id = Registries.BLOCK.getId(state.getBlock());
-        return new Identifier(id.getNamespace(), "textures/entity/barrel/" + id.getPath() + ".png");
+        return Registries.BLOCK.getId(barrel.getCachedState().getBlock()).withPath(p -> "textures/entity/barrel/" + p + ".png");
     }
 }

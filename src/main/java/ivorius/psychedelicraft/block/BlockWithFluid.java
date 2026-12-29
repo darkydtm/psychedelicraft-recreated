@@ -10,14 +10,20 @@ import java.util.List;
 import org.jetbrains.annotations.Nullable;
 
 import ivorius.psychedelicraft.block.entity.FlaskBlockEntity;
-import ivorius.psychedelicraft.fluid.container.FluidContainer;
-import ivorius.psychedelicraft.fluid.container.Resovoir;
+import ivorius.psychedelicraft.fluid.Processable;
+import ivorius.psychedelicraft.item.component.FluidCapacity;
 import ivorius.psychedelicraft.screen.FluidContraptionScreenHandler;
 import net.fabricmc.fabric.api.screenhandler.v1.ExtendedScreenHandlerFactory;
+import net.fabricmc.fabric.api.transfer.v1.fluid.FluidVariant;
+import net.fabricmc.fabric.api.transfer.v1.item.InventoryStorage;
+import net.fabricmc.fabric.api.transfer.v1.item.ItemVariant;
+import net.fabricmc.fabric.api.transfer.v1.storage.Storage;
+import net.fabricmc.fabric.api.transfer.v1.storage.base.SidedStorageBlockEntity;
 import net.minecraft.block.*;
 import net.minecraft.block.entity.*;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.*;
+import net.minecraft.inventory.SidedInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.loot.context.LootContextParameterSet;
 import net.minecraft.loot.context.LootContextParameters;
@@ -30,6 +36,7 @@ import net.minecraft.util.*;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Direction;
+import net.minecraft.util.math.MathHelper;
 import net.minecraft.world.World;
 
 /**
@@ -37,7 +44,7 @@ import net.minecraft.world.World;
  * @since 3 Jan 2023
  */
 public abstract class BlockWithFluid<T extends FlaskBlockEntity> extends BlockWithEntity {
-    public static final Identifier CONTENTS_DYNAMIC_DROP_ID = new Identifier("contents");
+    public static final Identifier CONTENTS_DYNAMIC_DROP_ID = Identifier.of("minecraft", "contents");
 
     protected BlockWithFluid(Settings settings) {
         super(settings);
@@ -48,14 +55,13 @@ public abstract class BlockWithFluid<T extends FlaskBlockEntity> extends BlockWi
     protected abstract ScreenHandlerType<FluidContraptionScreenHandler<T>> getScreenHandlerType();
 
     @Override
-    @Deprecated
     public BlockRenderType getRenderType(BlockState state) {
         return BlockRenderType.MODEL;
     }
 
     @Override
     public void onPlaced(World world, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
-        if (!world.isClient && stack.getItem() instanceof FluidContainer) {
+        if (!world.isClient && FluidCapacity.get(stack) > 0) {
             world.getBlockEntity(pos, getBlockEntityType()).ifPresent(be -> {
                 be.getPrimaryTank().deposit(stack);
             });
@@ -66,12 +72,20 @@ public abstract class BlockWithFluid<T extends FlaskBlockEntity> extends BlockWi
     @Deprecated
     @Override
     public List<ItemStack> getDroppedStacks(BlockState state, LootContextParameterSet.Builder builder) {
+        appendDroppedStacks(asItem().getDefaultStack(), state, builder);
+        return super.getDroppedStacks(state, builder);
+    }
+
+    @Deprecated
+    public static void appendDroppedStacks(ItemStack defaultStack, BlockState state, LootContextParameterSet.Builder builder) {
         BlockEntity blockEntity = builder.getOptional(LootContextParameters.BLOCK_ENTITY);
-        if (blockEntity instanceof DirectionalFluidResovoir container && blockEntity.getType() == getBlockEntityType()) {
+        if (blockEntity instanceof DirectionalFluidResovoir container) {
             builder = builder.addDynamicDrop(CONTENTS_DYNAMIC_DROP_ID, lootConsumer -> {
-                List<ItemStack> dynamicStacks = container.getDroppedStacks(FluidContainer.of(asItem()));
+                List<ItemStack> dynamicStacks = container.getDroppedStacks(defaultStack);
                 if (dynamicStacks.isEmpty()) {
-                    lootConsumer.accept(asItem().getDefaultStack());
+                    if (!defaultStack.isEmpty()) {
+                        lootConsumer.accept(defaultStack);
+                    }
                 } else {
                     dynamicStacks.forEach(stack -> {
                         lootConsumer.accept(stack);
@@ -79,7 +93,6 @@ public abstract class BlockWithFluid<T extends FlaskBlockEntity> extends BlockWi
                 }
             });
         }
-        return super.getDroppedStacks(state, builder);
     }
 
     @Override
@@ -102,8 +115,7 @@ public abstract class BlockWithFluid<T extends FlaskBlockEntity> extends BlockWi
 
                 @Override
                 public void writeScreenOpeningData(ServerPlayerEntity player, PacketByteBuf buf) {
-                    buf.writeBlockPos(be.getPos());
-                    buf.writeEnumConstant(hit.getSide());
+                    new InteractionData(be.getPos(), hit.getSide()).write(buf);
                 }
             });
             return ActionResult.SUCCESS;
@@ -116,8 +128,10 @@ public abstract class BlockWithFluid<T extends FlaskBlockEntity> extends BlockWi
 
     @Override
     @Nullable
-    public <Q extends BlockEntity> BlockEntityTicker<Q> getTicker(World world, BlockState state, BlockEntityType<Q> type) {
-        return world.isClient ? null : checkType(type, getBlockEntityType(), (w, p, s, entity) -> entity.tick((ServerWorld)w));
+    public final <Q extends BlockEntity> BlockEntityTicker<Q> getTicker(World world, BlockState state, BlockEntityType<Q> type) {
+        return world.isClient
+                ? checkType(type, getBlockEntityType(), (w, p, s, entity) -> entity.clientTick(w))
+                : checkType(type, getBlockEntityType(), (w, p, s, entity) -> entity.tick((ServerWorld)w));
     }
 
     @Override
@@ -125,13 +139,50 @@ public abstract class BlockWithFluid<T extends FlaskBlockEntity> extends BlockWi
         return getBlockEntityType().instantiate(pos, state);
     }
 
-    public interface DirectionalFluidResovoir {
-        Resovoir getTankOnSide(Direction direction);
+    @Override
+    public boolean hasComparatorOutput(BlockState state) {
+        return true;
+    }
 
-        Resovoir getPrimaryTank();
+    @Override
+    public int getComparatorOutput(BlockState state, World world, BlockPos pos) {
+        return toRedstoneSignal(world.getBlockEntity(pos, getBlockEntityType())
+                .map(FlaskBlockEntity::getPrimaryTank)
+                .map(tank -> MathHelper.clamp(tank.getAmount() / (float)tank.getCapacity(), 0, 1))
+                .orElse(0F), 15);
+    }
 
-        List<ItemStack> getDroppedStacks(FluidContainer container);
+    static int toRedstoneSignal(float percentage, int maxSignal) {
+        return percentage > 0 ? MathHelper.clamp((int)(percentage * maxSignal), 1, maxSignal) : 0;
+    }
+
+    public record InteractionData(BlockPos pos, Direction side) {
+        public InteractionData(PacketByteBuf buffer) {
+            this(buffer.readBlockPos(), buffer.readEnumConstant(Direction.class));
+        }
+
+        public void write(PacketByteBuf buffer) {
+            buffer.writeBlockPos(pos);
+            buffer.writeEnumConstant(side);
+        }
+    }
+
+    public interface DirectionalFluidResovoir extends SidedStorageBlockEntity, SidedInventory, Processable.Context {
+
+        List<ItemStack> getDroppedStacks(ItemStack container);
 
         void tick(ServerWorld world);
+
+        void clientTick(World world);
+
+        @Override
+        default Storage<FluidVariant> getFluidStorage(Direction side) {
+            return getTankOnSide(side);
+        }
+
+        @Override
+        default Storage<ItemVariant> getItemStorage(@Nullable Direction side) {
+            return InventoryStorage.of(this, side);
+        }
     }
 }

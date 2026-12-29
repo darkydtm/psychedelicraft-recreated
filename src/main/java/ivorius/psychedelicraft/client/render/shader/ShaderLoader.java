@@ -2,6 +2,8 @@ package ivorius.psychedelicraft.client.render.shader;
 
 import java.io.IOException;
 import java.util.*;
+
+import org.joml.Vector4fc;
 import org.slf4j.Logger;
 
 import com.google.gson.JsonSyntaxException;
@@ -11,6 +13,7 @@ import ivorius.psychedelicraft.Psychedelicraft;
 import ivorius.psychedelicraft.client.PsychedelicraftClient;
 import ivorius.psychedelicraft.client.render.DrugRenderer;
 import ivorius.psychedelicraft.client.render.GLStateProxy;
+import ivorius.psychedelicraft.client.render.RenderPhase;
 import ivorius.psychedelicraft.entity.drug.Drug;
 import ivorius.psychedelicraft.entity.drug.DrugType;
 import ivorius.psychedelicraft.util.MathUtils;
@@ -28,30 +31,19 @@ public class ShaderLoader implements SynchronousResourceReloader, IdentifiableRe
             // Add order = Application order!
             .addShader("heat_distortion", UniformBinding.start()
                     .program("heat_distortion", (setter, tickDelta, screenWidth, screenHeight, pass) -> {
-                        float strength = DrugRenderer.INSTANCE.getEnvironmentalEffects().getHeatDistortion();
+                        float water = DrugRenderer.INSTANCE.getEnvironmentalEffects().getWaterDistortion();
+                        float strength = Math.max(
+                                DrugRenderer.INSTANCE.getEnvironmentalEffects().getHeatDistortion(),
+                                water
+                        );
 
-                        if (strength <= 0 || !PsychedelicraftClient.getConfig().visual.doHeatDistortion) {
+                        if (strength <= 0) {
                             return;
                         }
 
                         setter.set("pixelSize", 1F / screenWidth, 1F / screenHeight);
                         setter.set("strength", strength);
-                        setter.set("ticks", ShaderContext.ticks() * 0.15f);
-                        pass.run();
-                    }))
-            .addShader("underwater_distortion", UniformBinding.start()
-                    .program("heat_distortion", (setter, tickDelta, screenWidth, screenHeight, pass) -> {
-                        float strength = DrugRenderer.INSTANCE.getEnvironmentalEffects().getWaterDistortion();
-                        float peyote = ShaderContext.drug(DrugType.PEYOTE);
-
-                        if (peyote <= 0 && (strength <= 0 || !PsychedelicraftClient.getConfig().visual.doWaterDistortion)) {
-                            return;
-                        }
-
-                        strength = Math.max(peyote * 0.01073F, strength);
-                        setter.set("pixelSize", 1F / screenWidth, 1F / screenHeight);
-                        setter.set("strength", strength);
-                        setter.set("ticks", ShaderContext.ticks() * 0.03f);
+                        setter.set("ticks", ShaderContext.ticks() * (water > 0 ? 0.03f : 0.15F));
                         pass.run();
                     }))
             .addShader("simple_effects", UniformBinding.start()
@@ -61,13 +53,13 @@ public class ShaderLoader implements SynchronousResourceReloader, IdentifiableRe
                     })
                     .program("simple_effects", (setter, tickDelta, screenWidth, screenHeight, pass) -> {
                         var h = ShaderContext.hallucinations();
-                        if (setter.setIfNonZero("quickColorRotation", h.getQuickColorRotation(tickDelta))
-                         | setter.setIfNonZero("slowColorRotation", h.getSlowColorRotation(tickDelta))
-                         | setter.setIfNonZero("desaturation", h.getDesaturation(tickDelta))
-                         | setter.setIfNonZero("colorIntensification", h.getColorIntensification(tickDelta))
-                         | setter.setIfNonZero("inversion", ShaderContext.modifier(Drug.INVERSION_HALLUCINATION_STRENGTH))
-                         | h.getPulseColor(tickDelta)[3] > 0
-                         | h.getContrastColorization(tickDelta)[3] > 0) {
+                        if (setter.setIfNonZero("quickColorRotation", h.get(Drug.FAST_COLOR_ROTATION))
+                         | setter.setIfNonZero("slowColorRotation", h.get(Drug.SLOW_COLOR_ROTATION))
+                         | setter.setIfNonZero("desaturation", h.get(Drug.DESATURATION_HALLUCINATION_STRENGTH))
+                         | setter.setIfNonZero("colorIntensification", h.get(Drug.SUPER_SATURATION_HALLUCINATION_STRENGTH))
+                         | setter.setIfNonZero("inversion", h.get(Drug.INVERSION_HALLUCINATION_STRENGTH))
+                         | h.getPulseColor(tickDelta, RenderPhase.current() == RenderPhase.SKY).w() > 0
+                         | h.getContrastColorization(tickDelta).w() > 0) {
                             pass.run();
                         }
                     })
@@ -75,13 +67,13 @@ public class ShaderLoader implements SynchronousResourceReloader, IdentifiableRe
                         var h = ShaderContext.hallucinations();
                         // var pulses = h.getPulseColor(tickDelta);
                         var worldColorization = h.getContrastColorization(tickDelta);
-                        if (h.getQuickColorRotation(tickDelta) > 0
-                         | h.getSlowColorRotation(tickDelta) > 0
-                         | h.getDesaturation(tickDelta) > 0
-                         | h.getColorIntensification(tickDelta) > 0
-                         | ShaderContext.modifier(Drug.INVERSION_HALLUCINATION_STRENGTH) > 0
+                        if (h.get(Drug.FAST_COLOR_ROTATION) > 0
+                         | h.get(Drug.SLOW_COLOR_ROTATION) > 0
+                         | h.get(Drug.DESATURATION_HALLUCINATION_STRENGTH) > 0
+                         | h.get(Drug.SUPER_SATURATION_HALLUCINATION_STRENGTH) > 0
+                         | h.get(Drug.INVERSION_HALLUCINATION_STRENGTH) > 0
                          // | pulses[3] > 0
-                         | worldColorization[3] > 0) {
+                         | worldColorization.w() > 0) {
                             //setter.set("pulses", pulses);
                             setter.set("colorSafeMode", GLStateProxy.isColorSafeMode() ? 1 : 0);
                             setter.set("worldColorization", worldColorization);
@@ -90,43 +82,32 @@ public class ShaderLoader implements SynchronousResourceReloader, IdentifiableRe
                     }))
             .addShader("ps_blur", UniformBinding.start()
                     .program("ps_blur", (setter, tickDelta, screenWidth, screenHeight, pass) -> {
-                        float menuBlur = DrugRenderer.INSTANCE.getMenuBlur() + Math.max(0, ShaderContext.drug(DrugType.SLEEP_DEPRIVATION) - 0.7F) * ShaderContext.tickDelta() * 15;
-                        float vBlur = ShaderContext.drug(DrugType.POWER) + menuBlur;
-                        float hBlur = menuBlur + (
-                              ShaderContext.drug(DrugType.BATH_SALTS) * 6F
-                            + ShaderContext.drug(DrugType.BATH_SALTS) * (ShaderContext.ticks() % 5)
-                        );
+                        float[] blur = ShaderContext.hallucinations().getBlur();
 
-                        if (vBlur <= 0 && hBlur <= 0) {
-                            return;
+                        if (blur[0] > 0 || blur[1] > 0) {
+                            setter.set("pixelSize", 1F / screenWidth, 1F / screenHeight);
+                            setter.set("hBlur", blur[0]);
+                            setter.set("vBlur", blur[1]);
+                            setter.set("repeats", MathHelper.ceil(Math.max(blur[0], blur[1])));
+                            pass.run();
                         }
-
-                        setter.set("pixelSize", 1F / screenWidth, 1F / screenHeight);
-                        setter.set("hBlur", hBlur);
-                        setter.set("vBlur", vBlur);
-                        setter.set("repeats", MathHelper.ceil(Math.max(hBlur, vBlur)));
-                        pass.run();
                     }))
             .addShader("depth_of_field", UniformBinding.start()
                     .program("depth_of_field", (setter, tickDelta, screenWidth, screenHeight, pass) -> {
-                        var config = PsychedelicraftClient.getConfig().visual;
+                        var config = PsychedelicraftClient.getConfig();
 
-                        if ((config.dofFocalBlurFar <= 0 && config.dofFocalBlurNear <= 0)
-                         || (config.dofFocalPointNear <= 0 && config.dofFocalPointFar >= ShaderContext.viewDistace())) {
-                            return;
-                        }
-
-                        float zNear = 0.05f;
+                        float zNear = 0.05F;
                         float zFar = ShaderContext.viewDistace();
 
-                        float focalPointNear = config.dofFocalPointNear / zFar;
-                        float focalPointFar = config.dofFocalPointFar / zFar;
-                        float focalBlurFar = config.dofFocalBlurFar;
-                        float focalBlurNear = config.dofFocalBlurNear;
+                        float focalPointNear = config.dofFocalPointNear.get() / zFar;
+                        float focalPointFar = config.dofFocalPointFar.get() / zFar;
+                        float focalBlurFar = config.dofFocalBlurFar.get();
+                        float focalBlurNear = config.dofFocalBlurNear.get();
 
-                        setter.set("pixelSize", 1.0f / screenWidth, 1.0f / screenHeight);
-                        setter.set("focalPointNear", focalPointNear);
-                        setter.set("focalPointFar", focalPointFar);
+                        setter.set("pixelSize", 1F / screenWidth, 1F / screenHeight);
+                        setter.set("focalPointNear", Math.min(focalPointNear, focalPointFar));
+                        setter.set("focalPointFar", Math.max(focalPointNear, focalPointFar) * 0.9F);
+                        setter.set("depthRange", zNear, zFar);
 
                         float maxDof = Math.max(focalBlurFar, focalBlurNear);
 
@@ -144,33 +125,33 @@ public class ShaderLoader implements SynchronousResourceReloader, IdentifiableRe
                                 }
                             }
                         }
-
-                        setter.set("depthRange", zNear, zFar);
                     }))
             .addShader("ps_bloom", UniformBinding.start()
                     .program("ps_bloom", (setter, tickDelta, screenWidth, screenHeight, pass) -> {
-                        float bloom = ShaderContext.hallucinations().getBloom(tickDelta);
-                        setter.set("pixelSize", 1F / screenWidth * 2F, 1F / screenHeight * 2F);
-                        for (int n = 0; n < MathHelper.ceil(bloom); n++) {
-                            setter.set("totalAlpha", Math.min(1, bloom - n));
-                            for (int i = 0; i < 2; i++) {
-                                setter.set("vertical", i);
-                                pass.run();
+                        float bloom = ShaderContext.hallucinations().get(Drug.BLOOM_HALLUCINATION_STRENGTH);
+                        if (bloom > 0) {
+                            setter.set("pixelSize", 1F / screenWidth * 2F, 1F / screenHeight * 2F);
+                            for (int n = 0; n < MathHelper.ceil(bloom); n++) {
+                                setter.set("totalAlpha", Math.min(1, bloom - n));
+                                for (int i = 0; i < 2; i++) {
+                                    setter.set("vertical", i);
+                                    pass.run();
+                                }
                             }
                         }
                     }))
             .addShader("ps_colored_bloom", UniformBinding.start()
                     .program("ps_colored_bloom", (setter, tickDelta, screenWidth, screenHeight, pass) -> {
-                        float[] color = ShaderContext.hallucinations().getColorBloom(tickDelta);
-                        if (color[3] <= 0) {
+                        Vector4fc color = ShaderContext.hallucinations().getColorBloom(tickDelta, RenderPhase.current() == RenderPhase.SKY);
+                        if (color.w() <= 0) {
                             return;
                         }
 
-                        setter.set("bloomColor", color[0], color[1], color[2]);
+                        setter.set("bloomColor", color.x(), color.y(), color.z());
                         setter.set("pixelSize", 1F / screenWidth, 1F / screenHeight);
 
-                        for (int n = 0; n < MathHelper.ceil(color[3]); n++) {
-                            setter.set("totalAlpha", Math.max(1, color[3] - n));
+                        for (int n = 0; n < MathHelper.ceil(color.w()); n++) {
+                            setter.set("totalAlpha", Math.max(1, color.w() - n));
                             for (int i = 0; i < 2; i++) {
                                 setter.set("vertical", i);
                                 pass.run();
@@ -181,14 +162,12 @@ public class ShaderLoader implements SynchronousResourceReloader, IdentifiableRe
                     .program("double_vision", (setter, tickDelta, screenWidth, screenHeight, pass) -> {
                         float strength = ShaderContext.modifier(Drug.DOUBLE_VISION);
 
-                        if (strength <= 0 || !PsychedelicraftClient.getConfig().visual.doWaterDistortion) {
-                            return;
+                        if (strength > 0) {
+                            setter.set("totalAlpha", strength);
+                            setter.set("distance", MathHelper.sin(ShaderContext.ticks() / 20F) * 0.05f * strength);
+                            setter.set("stretch", 1 + strength);
+                            pass.run();
                         }
-
-                        setter.set("totalAlpha", strength);
-                        setter.set("distance", MathHelper.sin(ShaderContext.ticks() / 20F) * 0.05f * strength);
-                        setter.set("stretch", 1 + strength);
-                        pass.run();
                     }))
             .addShader("ps_blur_noise", UniformBinding.start()
                     .program("ps_blur_noise", (setter, tickDelta, screenWidth, screenHeight, pass) -> {
@@ -207,15 +186,13 @@ public class ShaderLoader implements SynchronousResourceReloader, IdentifiableRe
                     .program("distortion_map", (setter, tickDelta, screenWidth, screenHeight, pass) -> {
                         float strength = DrugRenderer.INSTANCE.getEnvironmentalEffects().getWaterScreenDistortion();
 
-                        if (strength <= 0 || !PsychedelicraftClient.getConfig().visual.waterOverlayEnabled) {
-                            return;
+                        if (strength > 0) {
+                            setter.set("totalAlpha", strength);
+                            setter.set("strength", strength * 0.2F);
+                            setter.set("texTranslation0", 0, ShaderContext.ticks() * 0.005F);
+                            setter.set("texTranslation1", 0.5F, ShaderContext.ticks() * 0.007F);
+                            pass.run();
                         }
-
-                        setter.set("totalAlpha", strength);
-                        setter.set("strength", strength * 0.2F);
-                        setter.set("texTranslation0", 0, ShaderContext.ticks() * 0.005F);
-                        setter.set("texTranslation1", 0.5F, ShaderContext.ticks() * 0.007F);
-                        pass.run();
                     }))
             .addShader("digital", UniformBinding.start()
                     .program("digital_depth", (setter, tickDelta, screenWidth, screenHeight, pass) -> {
@@ -224,7 +201,7 @@ public class ShaderLoader implements SynchronousResourceReloader, IdentifiableRe
                             return;
                         }
 
-                        float[] maxDownscale = PsychedelicraftClient.getConfig().visual.getDigitalEffectPixelResize();
+                        float[] maxDownscale = PsychedelicraftClient.getConfig().getDigitalEffectPixelResize();
                         float downscale = MathUtils.mixEaseInOut(0, 0.95F, Math.min(digital * 3, 1));
                         downscale += digital * 0.05f; //Bigger pixels!
 
@@ -273,7 +250,6 @@ public class ShaderLoader implements SynchronousResourceReloader, IdentifiableRe
 
     @Override
     public void reload(ResourceManager manager) {
-        renderer.onShadersLoaded(List.of());
         renderer.onShadersLoaded(activeShaderIds.entrySet().stream().map(this::loadShader).filter(Objects::nonNull).toList());
     }
 

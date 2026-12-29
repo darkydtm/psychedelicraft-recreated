@@ -27,7 +27,7 @@ import net.minecraft.world.*;
 /**
  * Created by lukas on 25.10.14.
  */
-public class DistilleryBlock extends BlockWithFluid<DistilleryBlockEntity> {
+public class DistilleryBlock extends FluidMachineBlock<DistilleryBlockEntity> {
     private static final VoxelShape SHAPE = VoxelShapes.union(
         Block.createCuboidShape(5, 0, 5, 11, 6, 11),
         Block.createCuboidShape(4, 0, 6, 12, 5, 10),
@@ -41,6 +41,22 @@ public class DistilleryBlock extends BlockWithFluid<DistilleryBlockEntity> {
     public DistilleryBlock(Settings settings) {
         super(settings.nonOpaque());
         setDefaultState(getDefaultState().with(FACING, Direction.UP));
+    }
+
+    @Override
+    protected BlockEntityType<DistilleryBlockEntity> getBlockEntityType() {
+        return PSBlockEntities.DISTILLERY;
+    }
+
+    @Override
+    protected ScreenHandlerType<FluidContraptionScreenHandler<DistilleryBlockEntity>> getScreenHandlerType() {
+        return PSScreenHandlers.DISTILLERY;
+    }
+
+    @Override
+    protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
+        super.appendProperties(builder);
+        builder.add(FACING);
     }
 
     @Override
@@ -66,7 +82,7 @@ public class DistilleryBlock extends BlockWithFluid<DistilleryBlockEntity> {
     }
 
     public static boolean canConnectTo(BlockState state, Direction direction) {
-        return state.isIn(PSTags.BARRELS)
+        return state.isIn(PSTags.Blocks.BARRELS)
             || state.isOf(PSBlocks.MASH_TUB_EDGE)
             || state.isOf(PSBlocks.FLASK)
             || (state.isOf(PSBlocks.DISTILLERY) && state.get(FACING) != direction.getOpposite());
@@ -84,20 +100,13 @@ public class DistilleryBlock extends BlockWithFluid<DistilleryBlockEntity> {
         return super.getStateForNeighborUpdate(state, direction, neighborState, world, pos, neighborPos);
     }
 
-
     @Override
-    protected BlockEntityType<DistilleryBlockEntity> getBlockEntityType() {
-        return PSBlockEntities.DISTILLERY;
-    }
-
-    @Override
-    protected ScreenHandlerType<FluidContraptionScreenHandler<DistilleryBlockEntity>> getScreenHandlerType() {
-        return PSScreenHandlers.DISTILLERY;
-    }
-
-    @Override
-    protected void appendProperties(StateManager.Builder<Block, BlockState> builder) {
-        super.appendProperties(builder);
-        builder.add(FACING);
+    public int getWeakRedstonePower(BlockState state, BlockView world, BlockPos pos, Direction direction) {
+        // only output at the back
+        if (direction != state.get(FACING)) {
+            return 0;
+        }
+        // signal 0-15 to indicate progress
+        return super.getWeakRedstonePower(state, world, pos, direction);
     }
 }

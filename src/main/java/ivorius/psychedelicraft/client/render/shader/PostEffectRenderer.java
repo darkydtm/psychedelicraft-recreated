@@ -5,22 +5,24 @@ import java.util.*;
 import com.mojang.blaze3d.systems.RenderSystem;
 
 import ivorius.psychedelicraft.client.PsychedelicraftClient;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.gl.PostEffectProcessor;
 
 public class PostEffectRenderer {
     private List<LoadedShader> shaders = new ArrayList<>();
 
     public void render(float tickDelta) {
-        if (PsychedelicraftClient.getConfig().visual.shader2DEnabled) {
-            RenderSystem.disableBlend();
-            RenderSystem.disableDepthTest();
-            RenderSystem.resetTextureMatrix();
+        if (PsychedelicraftClient.getConfig().shader2DEnabled.get()) {
+            RenderSystem.enableDepthTest();
 
             if (shaders.size() == 1) {
                 shaders.get(0).render(tickDelta);
             } else {
                 shaders.forEach(shader -> shader.render(tickDelta));
             }
+
+            MinecraftClient.getInstance().getFramebuffer().beginWrite(true);
+            RenderSystem.disableDepthTest();
         }
     }
 

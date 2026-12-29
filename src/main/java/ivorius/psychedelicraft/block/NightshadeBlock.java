@@ -8,7 +8,6 @@ import net.minecraft.block.PlantBlock;
 import net.minecraft.block.ShapeContext;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
-import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemConvertible;
@@ -50,7 +49,7 @@ public class NightshadeBlock extends PlantBlock implements Fertilizable {
     private final ItemConvertible fruit;
     private final ItemConvertible leaf;
 
-    public NightshadeBlock(Settings settings, ItemConvertible fruit, ItemConvertible leaf) {
+    public NightshadeBlock(ItemConvertible fruit, ItemConvertible leaf, Settings settings) {
         super(settings);
         this.fruit = fruit;
         this.leaf = leaf;
@@ -92,12 +91,11 @@ public class NightshadeBlock extends PlantBlock implements Fertilizable {
     @Deprecated
     @Override
     public ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {
-
         ItemStack stack = player.getStackInHand(hand);
         int age = state.get(AGE);
 
         if ((stack.isIn(ConventionalItemTags.SHEARS) && age >= 1) || (stack.isOf(Items.BONE_MEAL) && age == MAX_AGE)) {
-            stack.damage(1, player, p -> p.sendEquipmentBreakStatus(EquipmentSlot.MAINHAND));
+            stack.damage(1, player, p -> p.sendToolBreakStatus(hand));
             dropStack(world, pos, new ItemStack((age == MAX_AGE ? fruit : leaf).asItem(), 1 + world.random.nextInt(2)));
 
             state = state.with(AGE, age - 1);
@@ -119,7 +117,7 @@ public class NightshadeBlock extends PlantBlock implements Fertilizable {
     }
 
     @Override
-    public boolean isFertilizable(WorldView world, BlockPos pos, BlockState state, boolean client) {
+    public boolean isFertilizable(WorldView world, BlockPos pos, BlockState state, boolean isClient) {
         return state.get(AGE) < MAX_AGE;
     }
 

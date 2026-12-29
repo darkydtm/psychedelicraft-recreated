@@ -5,22 +5,29 @@
 
 package ivorius.psychedelicraft.client.render.effect;
 
-import com.mojang.blaze3d.systems.RenderSystem;
+import org.jetbrains.annotations.Nullable;
 
 import ivorius.psychedelicraft.Psychedelicraft;
 import ivorius.psychedelicraft.client.PsychedelicraftClient;
 import ivorius.psychedelicraft.client.render.MeteorlogicalUtil;
 import ivorius.psychedelicraft.client.render.RenderUtil;
+import ivorius.psychedelicraft.client.render.shader.ShaderContext;
+import ivorius.psychedelicraft.entity.drug.Drug;
 import ivorius.psychedelicraft.entity.drug.DrugProperties;
+import ivorius.psychedelicraft.entity.drug.DrugType;
 import ivorius.psychedelicraft.util.MathUtils;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.render.VertexConsumerProvider;
-import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.util.Window;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.registry.tag.FluidTags;
+import net.minecraft.util.Colors;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.ColorHelper;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.world.LightType;
 import net.minecraft.world.Heightmap.Type;
 import net.minecraft.world.biome.Biome.Precipitation;
 
@@ -40,15 +47,20 @@ public class EnvironmentalScreenEffect implements ScreenEffect {
     private float currentHeat;
 
     public float getHeatDistortion() {
-        return wasInWater ? 0 : MathHelper.clamp(((currentHeat - 1) * 0.0015f), 0, 0.01F);
+        if (!PsychedelicraftClient.getConfig().doHeatDistortion.get()) {
+            return 0;
+        }
+        return wasInWater ? 0 : MathHelper.clamp(((currentHeat - 1) * 0.008f), 0, 1F);
     }
 
     public float getWaterDistortion() {
-        return wasInWater ? 0.025F : 0;
+        float peyote = ShaderContext.drug(DrugType.PEYOTE);
+        float wetness = PsychedelicraftClient.getConfig().doWaterDistortion.get() && wasInWater ? 0.005125F : 0;
+        return Math.max(peyote * 0.173F, wetness);
     }
 
     public float getWaterScreenDistortion() {
-        return timeScreenWet > 0 && !wasInWater ? Math.min(1, timeScreenWet / 80F) : 0;
+        return PsychedelicraftClient.getConfig().waterOverlayEnabled.get() && timeScreenWet > 0 && !wasInWater ? Math.min(1, timeScreenWet / 80F) : 0;
     }
 
     @Override
@@ -56,16 +68,13 @@ public class EnvironmentalScreenEffect implements ScreenEffect {
 
         PlayerEntity entity = MinecraftClient.getInstance().player;
 
-        if (PsychedelicraftClient.getConfig().visual.hurtOverlayEnabled) {
-            experiencedHealth = MathUtils.nearValue(experiencedHealth, entity.getHealth(), 0.01f, 0.01f);
-        }
-
+        experiencedHealth = MathUtils.nearValue(experiencedHealth, entity.getHealth(), 0.01f, 0.01f);
         wasInWater = entity.getWorld().getFluidState(BlockPos.ofFloored(entity.getEyePos())).isIn(FluidTags.WATER);
         wasInRain = entity.getWorld().getRainGradient(tickDelta) > 0
                 && entity.getWorld().getBiome(entity.getBlockPos()).value().getPrecipitation(entity.getBlockPos()) == Precipitation.RAIN
                 && entity.getWorld().getTopPosition(Type.MOTION_BLOCKING, entity.getBlockPos()).getY() <= entity.getY();
 
-        if (PsychedelicraftClient.getConfig().visual.waterOverlayEnabled) {
+        if (PsychedelicraftClient.getConfig().waterOverlayEnabled.get()) {
             timeScreenWet--;
 
             if (wasInWater) {
@@ -82,36 +91,43 @@ public class EnvironmentalScreenEffect implements ScreenEffect {
         float newHeat = wasInWater ? 0 : entity.getWorld().getBiome(pos).value().getTemperature();
         if (!entity.getWorld().getDimension().hasCeiling()) {
             newHeat *= MeteorlogicalUtil.getSunIntensity(entity.getWorld());
-            newHeat *= MeteorlogicalUtil.getSkyLightIntensity(entity.getWorld(), BlockPos.ofFloored(entity.getEyePos()));
+            float skyIntensity = MeteorlogicalUtil.getSkyLightIntensity(entity.getWorld(), BlockPos.ofFloored(entity.getEyePos()));
+            newHeat *= Math.min(skyIntensity * skyIntensity * skyIntensity, 1);
+        } else {
+            float multiplier = 0;
+            for (BlockPos p : BlockPos.iterateInSquare(pos, 2, Direction.EAST, Direction.SOUTH)) {
+                multiplier += Math.max(0, entity.getWorld().getLightLevel(LightType.BLOCK, p) - 11) / 4F;
+            }
+            newHeat *= MathHelper.clamp(multiplier, 0.5F, 1F);
         }
 
-        this.currentHeat = MathUtils.nearValue(currentHeat, newHeat, 0.01f, 0.01f);
+        this.currentHeat = MathUtils.nearValue(currentHeat, newHeat, 0.01F, newHeat > currentHeat ? 0.01F : 0.1F);
     }
 
     @Override
-    public void render(MatrixStack matrices, VertexConsumerProvider vertices, int screenWidth, int screenHeight, float ticks, PingPong pingPong) {
-        matrices.push();
-        RenderSystem.enableBlend();
-        RenderSystem.disableDepthTest();
-        RenderSystem.depthMask(false);
-        RenderSystem.defaultBlendFunc();
-
+    public void render(DrawContext context, Window window, float tickDelta) {
         MinecraftClient client = MinecraftClient.getInstance();
+        @Nullable
         PlayerEntity entity = client.player;
+        if (entity == null) {
+            return;
+        }
         DrugProperties properties = DrugProperties.of(entity);
 
-        float pulseStrength = properties.getMusicManager().getHeartbeatPulseStrength(ticks);
+        float cardiacArrest = properties.getCardiacArrestProgress(tickDelta);
+        float pulseStrength = properties.getMusicManager().getHeartbeatPulseStrength(tickDelta) + cardiacArrest;
 
-        if (PsychedelicraftClient.getConfig().visual.hurtOverlayEnabled && (entity.hurtTime > 0 || experiencedHealth < 5 || pulseStrength > 0)) {
+        if (PsychedelicraftClient.getConfig().hurtOverlayEnabled.get() && (
+                (entity.hurtTime > 0 && properties.getModifier(Drug.PAIN_SUPPRESSION) <= 1F)
+                || experiencedHealth < 5 || pulseStrength > 0)) {
             float p1 = Math.max((float)entity.hurtTime / entity.maxHurtTime, pulseStrength);
             float p2 = (5 - (experiencedHealth * (1 - pulseStrength))) / 6F;
 
-            float p = p1 > 0 ? p1 : p2 > 0 ? p2 : 0;
-            RenderUtil.drawOverlay(matrices, p, screenWidth, screenHeight, HURT_OVERLAY, 0, 0, 1, 1, (int) ((1 - p) * 40));
-        }
+            float p = MathHelper.clamp(p1 > 0 ? p1 : p2 > 0 ? p2 : 0, 0, 1);
 
-        RenderSystem.enableDepthTest();
-        matrices.pop();
+            int color = ColorHelper.Argb.lerp(cardiacArrest, Colors.RED, Colors.BLACK);
+            RenderUtil.drawOverlay(context, HURT_OVERLAY, p, color, window.getScaledWidth(), window.getScaledHeight(), 0, 0, 1, 1, (int) ((1 - p) * 40));
+        }
     }
 
     @Override

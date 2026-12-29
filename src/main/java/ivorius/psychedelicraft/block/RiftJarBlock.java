@@ -6,15 +6,13 @@
 package ivorius.psychedelicraft.block;
 
 import java.util.List;
-import java.util.Optional;
-
 import org.jetbrains.annotations.Nullable;
 
 import ivorius.psychedelicraft.PSSounds;
 import ivorius.psychedelicraft.block.entity.PSBlockEntities;
 import ivorius.psychedelicraft.block.entity.RiftJarBlockEntity;
 import ivorius.psychedelicraft.item.PSItems;
-import ivorius.psychedelicraft.item.RiftJarItem;
+import ivorius.psychedelicraft.item.component.RiftFractionComponent;
 import net.minecraft.block.*;
 import net.minecraft.block.entity.*;
 import net.minecraft.entity.player.PlayerEntity;
@@ -51,7 +49,6 @@ class RiftJarBlock extends BlockWithEntity {
     }
 
     @Override
-    @Deprecated
     public VoxelShape getOutlineShape(BlockState state, BlockView world, BlockPos pos, ShapeContext context) {
         return SHAPE;
     }
@@ -84,14 +81,16 @@ class RiftJarBlock extends BlockWithEntity {
         }).orElse(ActionResult.FAIL);
     }
 
+    @Deprecated
     @Override
     public List<ItemStack> getDroppedStacks(BlockState state, LootContextParameterSet.Builder builder) {
-        return Optional.ofNullable(builder.getOptional(LootContextParameters.BLOCK_ENTITY)).map(RiftJarBlockEntity.class::cast).map(be -> {
-            if (!be.jarBroken) {
-                return RiftJarItem.createFilledRiftJar(be.currentRiftFraction, PSItems.RIFT_JAR);
-            }
-            return null;
-        }).stream().toList();
+        List<ItemStack> drops = super.getDroppedStacks(state, builder);
+        if (builder.getOptional(LootContextParameters.BLOCK_ENTITY) instanceof RiftJarBlockEntity jar && !jar.jarBroken) {
+            return drops.stream()
+                    .map(drop -> drop.isOf(PSItems.RIFT_JAR) ? RiftFractionComponent.set(drop, jar.currentRiftFraction) : drop)
+                    .toList();
+        }
+        return drops;
     }
 
     @Override

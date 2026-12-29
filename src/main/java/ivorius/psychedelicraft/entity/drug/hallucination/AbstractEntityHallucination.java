@@ -12,6 +12,7 @@ import net.minecraft.entity.*;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.util.math.*;
 import net.minecraft.util.math.random.Random;
+
 import ivorius.psychedelicraft.client.render.PassThroughVertexConsumer;
 import ivorius.psychedelicraft.client.render.RenderLayerUtil;
 

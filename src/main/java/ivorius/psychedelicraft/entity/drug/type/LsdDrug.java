@@ -5,95 +5,54 @@
 
 package ivorius.psychedelicraft.entity.drug.type;
 
-import ivorius.psychedelicraft.PSDamageTypes;
+import ivorius.psychedelicraft.client.render.shader.ShaderContext;
 import ivorius.psychedelicraft.entity.drug.Drug;
+import ivorius.psychedelicraft.entity.drug.DrugAttributeFunctions;
 import ivorius.psychedelicraft.entity.drug.DrugProperties;
 import ivorius.psychedelicraft.entity.drug.DrugType;
 import ivorius.psychedelicraft.util.MathUtils;
 import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.math.random.Random;
 
 /**
  * Created by Sollace on Feb 6 2023.
  */
 public class LsdDrug extends SimpleDrug {
+    public static final DrugAttributeFunctions FUNCTIONS = DrugAttributeFunctions.builder()
+            .put(HAND_TREMBLE_STRENGTH, f -> MathUtils.project(f, 0.6F, 1))
+            .put(VIEW_TREMBLE_STRENGTH, f -> MathUtils.project(f, 0.8F, 1))
+            .put(SPEED, f -> 1 + f * 0.1F)
+            .put(DIG_SPEED, f -> 1 + f * 0.1F)
+            .put(SOUND_VOLUME, (f, t) -> 1 + f * 1.75f * ((MathHelper.clamp(t, 50, 250) - 50) / 200F))
+            .put(COLOR_HALLUCINATION_STRENGTH, f -> Math.max(0, f - 0.6F) * 0.8F)
+            .put(MOVEMENT_HALLUCINATION_STRENGTH, f -> Math.max(0, f - 0.6F) * 0.9F)
+            .put(BLOOM_HALLUCINATION_STRENGTH, 0.12F)
+            .put(SUPER_SATURATION_HALLUCINATION_STRENGTH, 0.8F)
+            .put(HUNGER_SUPPRESSION, 0.2F)
+            .put(WEIGHTLESSNESS, f -> MathUtils.project(f, 0.8F, 1))
+            .put(SHATTERING_WAVES, 0.006F)
+            .put(BUBBLING_WAVES, f -> f * 0.1F
+                    + Math.abs(MathHelper.sin(ShaderContext.ticks() / 30F) * 0.02F * MathUtils.project(f, 0, 0.3F))
+                    + Math.abs(MathHelper.cos((ShaderContext.ticks() + 15) / 30F) * 0.02F * MathUtils.project(f, 0, 0.3F))
+            )
+            .put(RAINBOW_WAVES, 1)
+            .build();
 
-    private final boolean harmful;
-
-    public LsdDrug(DrugType type, double decSpeed, double decSpeedPlus, boolean harmful) {
+    public LsdDrug(DrugType<LsdDrug> type, double decSpeed, double decSpeedPlus) {
         super(type, decSpeed, decSpeedPlus);
-        this.harmful = harmful;
     }
 
     @Override
-    public void update(DrugProperties drugProperties) {
-        if (harmful && getActiveValue() >= 0.99F) {
-            Drug caffiene = drugProperties.getDrug(DrugType.CAFFEINE);
+    protected boolean tickSideEffects(DrugProperties properties, Random random) {
+        if (getActiveValue() >= 0.99F) {
+            Drug caffiene = properties.getDrug(DrugType.CAFFEINE);
             if (caffiene.getActiveValue() > 0) {
                 caffiene.addToDesiredValue(-0.5);
                 effect /= 2;
-            } else {
-                drugProperties.asEntity().damage(drugProperties.damageOf(PSDamageTypes.STROKE), 1);
+            } else if (random.nextInt(1000) == 0 && properties.rollStroke()) {
+                return true;
             }
         }
-        super.update(drugProperties);
-    }
-
-    @Override
-    public float handTrembleStrength() {
-        return MathUtils.inverseLerp((float) getActiveValue(), 0.6F, 1);
-    }
-
-    @Override
-    public float viewTrembleStrength() {
-        return MathUtils.inverseLerp((float) getActiveValue(), 0.8F, 1);
-    }
-
-    @Override
-    public float speedModifier() {
-        return 1 + (float) getActiveValue() * 0.1F;
-    }
-
-    @Override
-    public float digSpeedModifier() {
-        return 1 + (float) getActiveValue() * 0.1F;
-    }
-
-    @Override
-    public float soundVolumeModifier() {
-        float strength = (MathHelper.clamp(getTicksActive(), 50, 250) - 50) / 200F;
-        return 1 + (float)getActiveValue() * 1.75f * strength;
-    }
-
-    @Override
-    public float colorHallucinationStrength() {
-        return (float) Math.max(0, getActiveValue() - 0.6F) * 2.8F;
-    }
-
-    @Override
-    public float movementHallucinationStrength() {
-        return (float) Math.max(0, getActiveValue() - 0.6F) * 1.9F;
-    }
-
-    @Override
-    public float bloomHallucinationStrength() {
-        return (float) getActiveValue() * 0.12F;
-    }
-
-    @Override
-    public float superSaturationHallucinationStrength() {
-        return (float)getActiveValue() * 0.8F;
-    }
-
-    @Override
-    public float hungerSuppression() {
-        return (float)getActiveValue() * 0.2F;
-    }
-
-    @Override
-    public float weightlessness() {
-        if (getActiveValue() > 0.6F) {
-            return (float) getActiveValue() * 0.8F;
-        }
-        return (float) getActiveValue() * 0.2F;
+        return super.tickSideEffects(properties, random);
     }
 }

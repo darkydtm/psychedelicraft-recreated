@@ -8,16 +8,21 @@ package ivorius.psychedelicraft.entity;
 import ivorius.psychedelicraft.PSDamageTypes;
 import ivorius.psychedelicraft.fluid.Combustable;
 import ivorius.psychedelicraft.item.PSItems;
+import ivorius.psychedelicraft.item.component.ItemFluids;
 import net.minecraft.block.BlockState;
+import net.minecraft.block.Blocks;
 import net.minecraft.entity.*;
 import net.minecraft.entity.projectile.thrown.ThrownItemEntity;
 import net.minecraft.item.*;
 import net.minecraft.particle.ParticleTypes;
+import net.minecraft.registry.tag.BlockTags;
+import net.minecraft.registry.tag.FluidTags;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.hit.*;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.*;
 import net.minecraft.world.World.ExplosionSourceType;
+import net.minecraft.world.event.GameEvent;
 import net.minecraft.world.explosion.Explosion;
 import net.minecraft.world.explosion.ExplosionBehavior;
 
@@ -43,14 +48,19 @@ public class MolotovCocktailEntity extends ThrownItemEntity {
     @Override
     public ItemStack getStack() {
         ItemStack stack = super.getStack();
-        stack.getOrCreateNbt().putBoolean("flying", true);
+        stack.setHolder(this);
         return stack;
+    }
+
+    public ItemFluids getFluids() {
+        return ItemFluids.of(getStack());
     }
 
     @Override
     public void tick() {
         super.tick();
-        if (Combustable.fromStack(getItem()).getFireStrength(getStack()) > 0) {
+        ItemStack stack = getStack();
+        if (Combustable.fromStack(stack).getFireStrength(ItemFluids.of(stack)) > 0) {
             spawnParticles(1);
         }
     }
@@ -76,7 +86,8 @@ public class MolotovCocktailEntity extends ThrownItemEntity {
     protected void onEntityHit(EntityHitResult hit) {
         super.onEntityHit(hit);
         damageEntity(hit.getEntity(), 1);
-        float explosionStrength = Combustable.fromStack(getItem()).getExplosionStrength(getItem());
+        ItemFluids stack = getFluids();
+        float explosionStrength = Combustable.fromStack(stack).getExplosionStrength(stack);
         if (explosionStrength > 0) {
             getWorld().getOtherEntities(this, getBoundingBox().expand(explosionStrength), i -> i.distanceTo(this) <= explosionStrength).forEach(e -> {
                 damageEntity(hit.getEntity(), 1 - (e.distanceTo(this) / explosionStrength));
@@ -85,9 +96,10 @@ public class MolotovCocktailEntity extends ThrownItemEntity {
     }
 
     private void damageEntity(Entity entity, float percentageScale) {
-        Combustable combustable = Combustable.fromStack(getItem());
-        float explosionStrength = combustable.getExplosionStrength(getItem());
-        float fireStrength = combustable.getFireStrength(getItem());
+        ItemFluids stack = getFluids();
+        Combustable combustable = Combustable.fromStack(stack);
+        float explosionStrength = combustable.getExplosionStrength(stack);
+        float fireStrength = combustable.getFireStrength(stack);
         entity.damage(PSDamageTypes.create(getWorld(), getOwner(), this, PSDamageTypes.molotov(entity, getOwner())), percentageScale * Math.max(4, explosionStrength * 0.6F + fireStrength * 0.3F));
         if (fireStrength > 0) {
             entity.isOnFire();
@@ -104,9 +116,10 @@ public class MolotovCocktailEntity extends ThrownItemEntity {
 
         playSound(SoundEvents.BLOCK_GLASS_BREAK, 1, 1);
 
-        Combustable combustable = Combustable.fromStack(getItem());
-        float explosionStrength = combustable.getExplosionStrength(getItem());
-        float fireStrength = combustable.getFireStrength(getItem());
+        ItemFluids stack = getFluids();
+        Combustable combustable = Combustable.fromStack(stack);
+        float explosionStrength = combustable.getExplosionStrength(stack);
+        float fireStrength = combustable.getFireStrength(stack);
 
         if (fireStrength > 0) {
             for (int i = 0; i < fireStrength * 2; i++) {
@@ -142,6 +155,22 @@ public class MolotovCocktailEntity extends ThrownItemEntity {
             );
         } else {
             playSound(SoundEvents.BLOCK_FIRE_EXTINGUISH, 1, 1);
+        }
+
+        if (stack.isIn(FluidTags.LAVA)) {
+            BlockPos pos = BlockPos.ofFloored(hitResult.getPos());
+            BlockState replacedState = getWorld().getBlockState(pos);
+            if (replacedState.getHardness(getWorld(), pos) >= 0) {
+                if (replacedState.isIn(BlockTags.CAULDRONS)) {
+                    getWorld().setBlockState(pos, Blocks.LAVA_CAULDRON.getDefaultState());
+                } else {
+                    if (!replacedState.isAir()) {
+                        getWorld().breakBlock(pos, true);
+                    }
+                    getWorld().setBlockState(BlockPos.ofFloored(hitResult.getPos()), Blocks.LAVA.getDefaultState());
+                }
+                getWorld().emitGameEvent(this, GameEvent.FLUID_PLACE, pos);
+            }
         }
 
         discard();

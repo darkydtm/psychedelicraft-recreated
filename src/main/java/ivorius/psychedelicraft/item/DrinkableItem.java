@@ -5,17 +5,17 @@
 
 package ivorius.psychedelicraft.item;
 
-import java.util.List;
-
 import org.jetbrains.annotations.Nullable;
 
 import ivorius.psychedelicraft.block.PlacedDrinksBlock;
 import ivorius.psychedelicraft.fluid.*;
-import ivorius.psychedelicraft.fluid.container.FluidContainer;
-import net.minecraft.client.item.TooltipContext;
+import ivorius.psychedelicraft.item.component.FluidCapacity;
+import ivorius.psychedelicraft.item.component.ItemFluids;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.*;
+import net.minecraft.predicate.entity.EntityPredicates;
+import net.minecraft.sound.SoundEvent;
 import net.minecraft.text.Text;
 import net.minecraft.util.*;
 import net.minecraft.world.World;
@@ -23,45 +23,57 @@ import net.minecraft.world.World;
 /**
  * Created by Sollace on Jan 1 2023
  */
-public class DrinkableItem extends Item implements FluidContainer {
-    public static final int FLUID_PER_DRINKING = FluidVolumes.BUCKET / 4;
-
-    private final int capacity;
+public class DrinkableItem extends Item {
+    public static final int FLUID_PER_INJECTION = FluidVolumes.SYRINGE;
+    public static final int DEFAULT_MAX_USE_TIME = (int)(1.6F * 20);
 
     private final int consumptionVolume;
     private final int consumptionTime;
     private final ConsumableFluid.ConsumptionType consumptionType;
 
-    public DrinkableItem(Settings settings, int capacity, int consumptionVolume, int consumptionTime, ConsumableFluid.ConsumptionType consumptionType) {
+    public DrinkableItem(Settings settings, int consumptionVolume, int consumptionTime, ConsumableFluid.ConsumptionType consumptionType) {
         super(settings.maxCount(1));
-        this.capacity = capacity;
-        this.consumptionVolume = Math.min(capacity, consumptionVolume);
+        this.consumptionVolume = consumptionVolume;
         this.consumptionTime = consumptionTime;
         this.consumptionType = consumptionType;
     }
 
     @Override
-    public int getMaxCapacity() {
-        return capacity;
+    public ItemStack getRecipeRemainder(ItemStack stack) {
+        return ItemFluids.set(stack.copy(), ItemFluids.EMPTY);
     }
 
     @Override
     public UseAction getUseAction(ItemStack stack) {
-        return getFluid(stack).isEmpty() ? UseAction.NONE
-                : consumptionType == ConsumableFluid.ConsumptionType.DRINK
-                ? UseAction.DRINK
-                : UseAction.BOW;
+        return ItemFluids.of(stack).isEmpty() ? UseAction.NONE : consumptionType.getUseAction();
     }
 
     @Override
     public ItemStack finishUsing(ItemStack stack, World world, LivingEntity entity) {
-        return ConsumableFluid.consume(stack, entity, consumptionVolume, !(entity instanceof PlayerEntity p && p.isCreative()), consumptionType);
+        return use(stack, world, entity, entity);
+    }
+
+    protected boolean canUse(ItemStack stack, World world, LivingEntity entity) {
+        return ConsumableFluid.canConsume(stack, entity, consumptionVolume, consumptionType);
+    }
+
+    protected ItemStack use(ItemStack stack, World world, LivingEntity entity, LivingEntity user) {
+        @Nullable SoundEvent sound = getUseSound();
+        if (sound != null) {
+            entity.playSound(sound, 2, (float)entity.getRandom().nextTriangular(0.5, 0.2));
+        }
+        return ConsumableFluid.consume(stack, entity, consumptionVolume, EntityPredicates.EXCEPT_CREATIVE_OR_SPECTATOR.test(user), consumptionType);
+    }
+
+    @Nullable
+    protected SoundEvent getUseSound() {
+        return null;
     }
 
     @Override
     public TypedActionResult<ItemStack> use(World world, PlayerEntity player, Hand hand) {
         ItemStack stack = player.getStackInHand(hand);
-        if (ConsumableFluid.canConsume(stack, player, consumptionVolume, consumptionType)) {
+        if (canUse(stack, world, player)) {
             player.setCurrentHand(hand);
             return TypedActionResult.consume(stack);
         }
@@ -80,34 +92,23 @@ public class DrinkableItem extends Item implements FluidContainer {
 
     @Override
     public Text getName(ItemStack stack) {
-        SimpleFluid fluid = getFluid(stack);
+        ItemFluids fluid = ItemFluids.of(stack);
 
         if (!fluid.isEmpty()) {
-            return Text.translatable(getTranslationKey() + ".filled", fluid.getName(stack));
+            return Text.translatable(getTranslationKey() + ".filled", fluid.fluid().getName(fluid));
         }
 
         return super.getName(stack);
     }
 
     @Override
-    public void appendTooltip(ItemStack stack, @Nullable World world, List<Text> tooltip, TooltipContext context) {
-        tooltip.add(Text.translatable("psychedelicraft.drink.levels", getLevel(stack), getMaxCapacity(stack)).formatted(Formatting.GRAY));
-
-        SimpleFluid fluid = getFluid(stack);
-        fluid.appendTooltip(stack, world, tooltip, context);
-        if (context.isAdvanced()) {
-			tooltip.add(Text.translatable("psychedelicraft.container.contents", fluid.getId().toString()).formatted(Formatting.DARK_GRAY));
-        }
-    }
-
-    @Override
     public boolean isItemBarVisible(ItemStack stack) {
-        return !getFluid(stack).isEmpty() && getFillPercentage(stack) < 1;
+        return !ItemFluids.of(stack).isEmpty() && FluidCapacity.getPercentage(stack) < 1;
     }
 
     @Override
     public int getItemBarStep(ItemStack stack) {
-        return (int)(ITEM_BAR_STEPS * getFillPercentage(stack));
+        return (int)(ITEM_BAR_STEPS * FluidCapacity.getPercentage(stack));
     }
 
     @Override

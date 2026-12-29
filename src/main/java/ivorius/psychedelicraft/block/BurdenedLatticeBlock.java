@@ -15,7 +15,6 @@ import org.jetbrains.annotations.Nullable;
 import net.minecraft.block.*;
 import net.minecraft.enchantment.EnchantmentHelper;
 import net.minecraft.enchantment.Enchantments;
-import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.*;
 import net.minecraft.loot.context.*;
@@ -43,10 +42,14 @@ public class BurdenedLatticeBlock extends LatticeBlock implements Fertilizable {
 
     private final int shearedAge;
 
+    @Nullable
+    private Identifier farmingLootTableKey;
+
     public BurdenedLatticeBlock(boolean spreads, @Nullable Block stem, int shearedAge, Settings settings) {
         super(settings);
         this.spreads = spreads;
         this.stem = stem;
+
         this.shearedAge = shearedAge;
         setDefaultState(getDefaultState().with(AGE, 0).with(PERSISTENT, false));
     }
@@ -65,8 +68,8 @@ public class BurdenedLatticeBlock extends LatticeBlock implements Fertilizable {
         return super.getSoundGroup(state);
     }
 
-    @Override
     @Deprecated
+    @Override
     public List<ItemStack> getDroppedStacks(BlockState state, LootContextParameterSet.Builder builder) {
         ItemStack tool = builder.getOptional(LootContextParameters.TOOL);
         if (tool != null && !tool.isEmpty() && EnchantmentHelper.getLevel(Enchantments.SILK_TOUCH, tool) > 0) {
@@ -79,7 +82,8 @@ public class BurdenedLatticeBlock extends LatticeBlock implements Fertilizable {
 
     @Override
     public ActionResult onUse(BlockState state, World world, BlockPos pos, PlayerEntity player, Hand hand, BlockHitResult hit) {
-        if (player.getStackInHand(hand).isOf(Items.SHEARS)) {
+        ItemStack stack = player.getStackInHand(hand);
+        if (stack.isOf(Items.SHEARS)) {
 
             if (state.get(AGE) < MAX_AGE || state.get(PERSISTENT)) {
                 return ActionResult.FAIL;
@@ -88,26 +92,32 @@ public class BurdenedLatticeBlock extends LatticeBlock implements Fertilizable {
             world.playSoundFromEntity(null, player, SoundEvents.ENTITY_SHEEP_SHEAR, player.getSoundCategory(), 1, 1);
 
             if (!world.isClient) {
-                Identifier lootTableId = getLootTableId().withPath(p -> p + "_farming");
-                world.getServer().getLootManager().getLootTable(lootTableId)
+                world.getServer().getLootManager().getLootTable(getFarmingLootTableKey())
                     .generateLoot(new LootContextParameterSet.Builder((ServerWorld)world)
                         .add(LootContextParameters.ORIGIN, Vec3d.ofCenter(pos))
                         .add(LootContextParameters.TOOL, player.getStackInHand(hand))
                         .add(LootContextParameters.BLOCK_STATE, state)
                         .addOptional(LootContextParameters.BLOCK_ENTITY, world.getBlockEntity(pos))
-                        .build(LootContextTypes.BLOCK)).forEach(stack -> {
-                    Block.dropStack(world, pos, stack);
-                });
+                        .build(LootContextTypes.BLOCK)).forEach(s -> Block.dropStack(world, pos, s));
                 world.setBlockState(pos, state.with(AGE, shearedAge));
             }
             if (!player.isCreative()) {
-                player.getStackInHand(hand).damage(1, player, p -> p.sendEquipmentBreakStatus(hand == Hand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND));
+                player.getStackInHand(hand).damage(1, player, p -> p.sendToolBreakStatus(hand));
             }
             return ActionResult.SUCCESS;
         }
 
         return ActionResult.PASS;
     }
+
+    public final Identifier getFarmingLootTableKey() {
+        if (farmingLootTableKey == null) {
+            farmingLootTableKey = getLootTableId().withSuffixedPath("_farming");
+        }
+
+        return farmingLootTableKey;
+    }
+
 
     @Override
     public void randomTick(BlockState state, ServerWorld world, BlockPos pos, Random random) {
@@ -132,7 +142,7 @@ public class BurdenedLatticeBlock extends LatticeBlock implements Fertilizable {
     }
 
     @Override
-    public boolean isFertilizable(WorldView world, BlockPos pos, BlockState state, boolean client) {
+    public boolean isFertilizable(WorldView world, BlockPos pos, BlockState state, boolean isClient) {
         return (state.get(AGE) < MAX_AGE || canSpread(state, world, pos)) && !state.get(PERSISTENT);
     }
 

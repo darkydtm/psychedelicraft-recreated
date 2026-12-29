@@ -1,20 +1,53 @@
 package ivorius.psychedelicraft.recipe;
 
-import com.google.gson.JsonObject;
+import java.util.List;
 
-import net.minecraft.inventory.Inventory;
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+
+import ivorius.psychedelicraft.item.PSItems;
+import ivorius.psychedelicraft.util.compat.IngredientCompat;
+import ivorius.psychedelicraft.util.compat.PacketCodec;
+import ivorius.psychedelicraft.util.compat.PacketCodecs;
+import ivorius.psychedelicraft.util.compat.RecipeInput;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.PacketByteBuf;
 import net.minecraft.recipe.*;
-import net.minecraft.recipe.book.CookingRecipeCategory;
+import net.minecraft.registry.DynamicRegistryManager;
 import net.minecraft.util.Identifier;
-import net.minecraft.util.JsonHelper;
+import net.minecraft.util.collection.DefaultedList;
 import net.minecraft.world.World;
 
-public class DryingRecipe extends AbstractCookingRecipe {
-    public DryingRecipe(Identifier id, String group, CookingRecipeCategory category,
-            Ingredient input, ItemStack output, float experience, int cookTime) {
-        super(PSRecipes.DRYING_TYPE, id, group, category, input, output, experience, cookTime);
+public record DryingRecipe(
+        Identifier id,
+        String dryingGroup,
+        Ingredient input,
+        ItemStack output,
+        float experience,
+        float cookTime
+    ) implements Recipe<DryingRecipe.Input> {
+    public static final MapCodec<DryingRecipe> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+            Identifier.CODEC.fieldOf("id").forGetter(DryingRecipe::getId),
+            Codec.STRING.optionalFieldOf("group", "").forGetter(DryingRecipe::dryingGroup),
+            IngredientCompat.ALLOW_EMPTY_CODEC.fieldOf("ingredient").forGetter(DryingRecipe::input),
+            ItemStack.CODEC.fieldOf("result").forGetter(DryingRecipe::output),
+            Codec.FLOAT.optionalFieldOf("experience", 0F).forGetter(DryingRecipe::experience),
+            Codec.FLOAT.optionalFieldOf("cookingTime", 1F).forGetter(DryingRecipe::cookTime)
+        ).apply(instance, DryingRecipe::new));
+    public static final PacketCodec<PacketByteBuf, DryingRecipe> PACKET_CODEC = PacketCodec.tuple(
+            PacketCodecs.IDENTIFIER, DryingRecipe::getId,
+            PacketCodecs.STRING, DryingRecipe::dryingGroup,
+            PacketCodecs.INGREDIENT, DryingRecipe::input,
+            PacketCodecs.ITEM_STACK, DryingRecipe::output,
+            PacketCodecs.FLOAT, DryingRecipe::experience,
+            PacketCodecs.FLOAT, DryingRecipe::cookTime,
+            DryingRecipe::new
+    );
+
+    @Override
+    public Identifier getId() {
+        return id;
     }
 
     @Override
@@ -23,12 +56,31 @@ public class DryingRecipe extends AbstractCookingRecipe {
     }
 
     @Override
-    public boolean matches(Inventory inventory, World world) {
-        return RecipeUtils.stacks(inventory).filter(input).count() == inventory.size() - 1;
+    public RecipeType<?> getType() {
+        return PSRecipes.DRYING_TYPE;
     }
 
-    public Ingredient getInput() {
-        return input;
+    @Override
+    public String getGroup() {
+        return dryingGroup;
+    }
+
+    @Override
+    public DefaultedList<Ingredient> getIngredients() {
+        return DefaultedList.copyOf(Ingredient.EMPTY, input);
+    }
+
+    @Override
+    public ItemStack createIcon() {
+        return PSItems.DRYING_TABLE.getDefaultStack();
+    }
+
+    @Override
+    public boolean matches(Input input, World world) {
+        return (input.result.isEmpty() || ItemStack.canCombine(output, input.result())) && input.ingredients().stream()
+                .filter(this.input)
+                .mapToInt(ItemStack::getCount)
+                .sum() >= 9;
     }
 
     // Suppress warnings being logged when Minecraft realises it doesn't know what category to put these recipes into
@@ -38,51 +90,50 @@ public class DryingRecipe extends AbstractCookingRecipe {
         return true;
     }
 
-    public static class Serializer implements RecipeSerializer<DryingRecipe> {
-        private final int cookingTime;
+    @Override
+    public ItemStack craft(Input input, DynamicRegistryManager lookup) {
+        return getOutput(lookup);
+    }
 
-        public Serializer(int cookingTime) {
-            this.cookingTime = cookingTime;
+    @Override
+    public boolean fits(int width, int height) {
+        return true;
+    }
+
+    @Override
+    public ItemStack getOutput(DynamicRegistryManager registriesLookup) {
+        return output.copy();
+    }
+
+    @Override
+    public DefaultedList<ItemStack> getRemainder(DryingRecipe.Input input) {
+        DefaultedList<ItemStack> defaultedList = DefaultedList.ofSize(input.getSize(), ItemStack.EMPTY);
+        int toConsume = 9;
+
+        for (int i = 0; i < defaultedList.size(); i++) {
+            ItemStack stack = input.getStackInSlot(i);
+            if (toConsume > 0 && input().test(stack)) {
+                stack = stack.copy();
+                toConsume -= stack.split(toConsume).getCount();
+            }
+
+            if (!stack.isEmpty()) {
+                defaultedList.set(i, stack);
+            }
         }
 
-        @SuppressWarnings("deprecation")
+        return defaultedList;
+    }
+
+    public record Input(ItemStack result, List<ItemStack> ingredients) implements RecipeInput {
         @Override
-        public DryingRecipe read(Identifier id, JsonObject json) {
-            return new DryingRecipe(id,
-                    JsonHelper.getString(json, "group", ""),
-                    CookingRecipeCategory.CODEC.byId(
-                            JsonHelper.getString(json, "category", null),
-                            CookingRecipeCategory.MISC
-                    ),
-                    Ingredient.fromJson(JsonHelper.hasArray(json, "ingredient")
-                            ? JsonHelper.getArray(json, "ingredient")
-                            : JsonHelper.getObject(json, "ingredient")),
-                    ShapedRecipe.outputFromJson(JsonHelper.getObject(json, "result")),
-                    JsonHelper.getFloat(json, "experience", 0),
-                    JsonHelper.getInt(json, "cookingtime", cookingTime)
-            );
+        public ItemStack getStackInSlot(int slot) {
+            return ingredients.get(slot);
         }
 
         @Override
-        public DryingRecipe read(Identifier id, PacketByteBuf buffer) {
-            return new DryingRecipe(id,
-                    buffer.readString(),
-                    buffer.readEnumConstant(CookingRecipeCategory.class),
-                    Ingredient.fromPacket(buffer),
-                    buffer.readItemStack(),
-                    buffer.readFloat(),
-                    buffer.readVarInt()
-            );
-        }
-
-        @Override
-        public void write(PacketByteBuf buffer, DryingRecipe recipe) {
-            buffer.writeString(recipe.getGroup());
-            buffer.writeEnumConstant(recipe.getCategory());
-            recipe.getInput().write(buffer);
-            buffer.writeItemStack(recipe.output);
-            buffer.writeFloat(recipe.getExperience());
-            buffer.writeVarInt(recipe.getCookTime());
+        public int getSize() {
+            return ingredients.size();
         }
     }
 }

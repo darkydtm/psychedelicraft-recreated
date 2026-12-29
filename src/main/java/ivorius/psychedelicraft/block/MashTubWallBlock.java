@@ -7,6 +7,7 @@ package ivorius.psychedelicraft.block;
 
 import java.util.*;
 
+import com.mojang.datafixers.util.Either;
 import ivorius.psychedelicraft.block.entity.*;
 import net.minecraft.block.*;
 import net.minecraft.block.entity.*;
@@ -19,8 +20,10 @@ import net.minecraft.server.world.ServerWorld;
 import net.minecraft.state.StateManager;
 import net.minecraft.util.ActionResult;
 import net.minecraft.util.Hand;
+import net.minecraft.util.Unit;
 import net.minecraft.util.hit.BlockHitResult;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Direction;
 import net.minecraft.util.math.random.Random;
 import net.minecraft.util.shape.VoxelShape;
 import net.minecraft.util.shape.VoxelShapes;
@@ -29,7 +32,7 @@ import net.minecraft.world.*;
 /**
  * Updated by Sollace on 7 Feb 2023
  */
-public class MashTubWallBlock extends BlockWithEntity implements FluidFillable {
+public class MashTubWallBlock extends BlockWithEntity implements FluidFilled, PipeInsertable {
     public MashTubWallBlock(Settings settings) {
         super(settings.luminance(LightBlock.STATE_TO_LUMINANCE));
     }
@@ -47,13 +50,13 @@ public class MashTubWallBlock extends BlockWithEntity implements FluidFillable {
     }
 
     @Override
-    @Deprecated
     public VoxelShape getRaycastShape(BlockState state, BlockView world, BlockPos pos) {
-        return MashTubBlock.RAYCAST_SHAPE;
+        return getValidMasterPosition(world, pos)
+                .map(center -> MashTubBlock.getShape(center.getX() - pos.getX() + 1, center.getZ() - pos.getZ() + 1))
+                .orElseGet(VoxelShapes::empty);
     }
 
     @Override
-    @Deprecated
     public BlockRenderType getRenderType(BlockState state) {
         return BlockRenderType.INVISIBLE;
     }
@@ -92,6 +95,27 @@ public class MashTubWallBlock extends BlockWithEntity implements FluidFillable {
     }
 
     @Override
+    public boolean canBucketPlace(BlockState state, Fluid fluid) {
+        return false;
+    }
+
+    @Override
+    public double getFluidHeight(World world, BlockState state, BlockPos pos) {
+        return getValidMasterPosition(world, pos).map(center -> {
+            BlockState masterState = world.getBlockState(center);
+            return masterState.getBlock() instanceof FluidFilled vat ? vat.getFluidHeight(world, masterState, center) : -1D;
+        }).orElse(-1D);
+    }
+
+    @Override
+    public Optional<FluidState> getContainedFluid(World world, BlockState state, BlockPos pos) {
+        return getValidMasterPosition(world, pos).flatMap(center -> {
+            BlockState masterState = world.getBlockState(center);
+            return masterState.getBlock() instanceof FluidFilled vat ? vat.getContainedFluid(world, masterState, center) : Optional.empty();
+        });
+    }
+
+    @Override
     public boolean canFillWithFluid(BlockView world, BlockPos pos, BlockState state, Fluid fluid) {
         return getValidMasterPosition(world, pos).filter(center -> {
             BlockState masterState = world.getBlockState(center);
@@ -105,6 +129,21 @@ public class MashTubWallBlock extends BlockWithEntity implements FluidFillable {
             BlockState masterState = world.getBlockState(center);
             return masterState.getBlock() instanceof FluidFillable fillable && fillable.tryFillWithFluid(world, center, masterState, fluidState);
         }).isPresent();
+    }
+
+    @Override
+    public boolean acceptsConnectionFrom(WorldAccess world, BlockState state, BlockPos pos, BlockState neighborState, BlockPos neighborPos, Direction direction, boolean input) {
+        return true;
+    }
+
+    @Override
+    public Either<PipeFluids, Unit> tryInsert(ServerWorld world, BlockState state, BlockPos pos, Direction direction, PipeFluids fluids) {
+        return getValidMasterPosition(world, pos).map(center -> PipeInsertable.tryInsert(world, center, direction, fluids)).orElse(PipeInsertable.reject(fluids));
+    }
+
+    @Override
+    public Optional<PipeFluids> tryExtract(ServerWorld world, BlockState state, BlockPos pos, Direction direction) {
+        return getValidMasterPosition(world, pos).flatMap(center -> PipeInsertable.tryExtract(world, center, direction));
     }
 
     @Deprecated
@@ -132,6 +171,30 @@ public class MashTubWallBlock extends BlockWithEntity implements FluidFillable {
     @Override
     public BlockEntity createBlockEntity(BlockPos pos, BlockState state) {
         return new MasterPosition(pos, state);
+    }
+
+    @Override
+    public boolean emitsRedstonePower(BlockState state) {
+        return true;
+    }
+
+    @Override
+    public boolean hasComparatorOutput(BlockState state) {
+        return true;
+    }
+
+    @Override
+    public int getWeakRedstonePower(BlockState state, BlockView world, BlockPos pos, Direction direction) {
+        return getValidMasterPosition(world, pos)
+                .map(p -> world.getBlockState(p).getWeakRedstonePower(world, p, direction))
+                .orElse(0);
+    }
+
+    @Override
+    public int getComparatorOutput(BlockState state, World world, BlockPos pos) {
+        return getValidMasterPosition(world, pos)
+                .map(p -> world.getBlockState(p).getComparatorOutput(world, p))
+                .orElse(0);
     }
 
     public static class MasterPosition extends SyncedBlockEntity {
